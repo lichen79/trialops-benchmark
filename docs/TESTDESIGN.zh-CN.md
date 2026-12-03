@@ -193,7 +193,7 @@ T4 Scheduling → T1 Eligibility：预约之前必须先确认受试者符合参
 和生命周期事件。访问 `http://127.0.0.1:8788`（启动命令：
 `python3 harness/dashboard.py --out out-live --port 8788`）。
 
-![显示 2026-11-14 已完成矩阵的实时仪表板](assets/dashboard.png)
+![显示包含 Amazon Ergo 的五模型组合数据集实时仪表板](assets/dashboard.png)
 
 ## 7. 两轮实测说明了什么？
 

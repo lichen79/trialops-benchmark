@@ -180,7 +180,7 @@ Prérequis complets (profil AWS, accès aux modèles Bedrock, proxy) et dépanna
 
 ## Tableau de bord en temps réel
 
-![Tableau de bord du benchmark en temps réel](docs/assets/dashboard.png)
+![Tableau de bord à cinq modèles avec Amazon Ergo](docs/assets/dashboard.png)
 
 `harness/dashboard.py` offre une vue en lecture seule de la progression, des
 taux de réussite et des coûts par modèle, du statut de chaque répétition, des
@@ -188,13 +188,13 @@ appels en vol et des événements de cycle de vie. Lancez-le dans un second
 terminal :
 
 ```bash
-python3 harness/dashboard.py --out out-live --port 8788
+python3 harness/dashboard.py --out out-with-ergo --port 8788
 # ouvrir http://127.0.0.1:8788
 ```
 
 `--out` doit pointer sur le répertoire `P117_OUT` du runner. La page se
-rafraîchit toutes les deux secondes. Image : matrice du 2026-11-14 terminée
-(56/72 réussies, 41,33 $).
+rafraîchit toutes les deux secondes. Image : jeu combiné live + Ergo
+(71/90 réussies, 45,62 $), avec la carte et la colonne de matrice d'Ergo.
 
 ## Notes de sécurité
 

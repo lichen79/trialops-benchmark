@@ -211,7 +211,7 @@ per-repetition status, in-flight calls, costs, and lifecycle events at
 `http://127.0.0.1:8788` (start it with
 `python3 harness/dashboard.py --out out-live --port 8788`).
 
-![Realtime dashboard showing the completed 2026-11-14 matrix](assets/dashboard.png)
+![Realtime dashboard showing the combined five-model dataset with Amazon Ergo](assets/dashboard.png)
 
 ## 7. What the two measured matrices show
 

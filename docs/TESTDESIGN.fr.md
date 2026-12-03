@@ -229,7 +229,7 @@ statut de chaque répétition, appels en vol, coûts et événements de cycle de
 à l'adresse `http://127.0.0.1:8788` (commande :
 `python3 harness/dashboard.py --out out-live --port 8788`).
 
-![Tableau de bord montrant la matrice terminée du 2026-11-14](assets/dashboard.png)
+![Tableau de bord montrant le jeu combiné à cinq modèles avec Amazon Ergo](assets/dashboard.png)
 
 ## 7. Ce que montrent les deux matrices mesurées
 

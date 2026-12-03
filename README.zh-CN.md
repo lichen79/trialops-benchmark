@@ -143,18 +143,18 @@ python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # 实时观察
 
 ## 实时仪表板
 
-![基准测试实时仪表板](docs/assets/dashboard.png)
+![包含 Amazon Ergo 的五模型实时基准仪表板](docs/assets/dashboard.png)
 
 `harness/dashboard.py` 以只读方式实时展示运行进度、各模型通过率与成本、
 每次重复的状态、在途调用和生命周期事件。在第二个终端中启动：
 
 ```bash
-python3 harness/dashboard.py --out out-live --port 8788
+python3 harness/dashboard.py --out out-with-ergo --port 8788
 # 打开 http://127.0.0.1:8788
 ```
 
-`--out` 必须指向运行器的 `P117_OUT` 目录，页面每两秒刷新一次。图中为已完成的
-2026-11-14 矩阵（56/72 通过，$41.33）。
+`--out` 必须指向运行器的 `P117_OUT` 目录，页面每两秒刷新一次。图中为
+live + Ergo 组合数据集（71/90 通过，$45.62），包含 Ergo 模型卡片和矩阵列。
 
 ## 安全说明
 

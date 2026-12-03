@@ -1,0 +1,36 @@
+{"t": 1796310555.628, "kind": "run_start", "run_id": "amazon-ergo__t1-eligibility__r1", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 1}
+{"t": 1796310555.628, "kind": "run_start", "run_id": "amazon-ergo__t1-eligibility__r3", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 3}
+{"t": 1796310555.628, "kind": "run_start", "run_id": "amazon-ergo__t1-eligibility__r2", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 2}
+{"t": 1796310570.7, "kind": "run_end", "run_id": "amazon-ergo__t1-eligibility__r2", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 2, "passed": true, "stop": "finish", "calls": 5, "usd": 0.007487, "wall_s": 14.45}
+{"t": 1796310570.7, "kind": "run_start", "run_id": "amazon-ergo__t2-privacy__r2", "model": "amazon-ergo", "task": "t2-privacy", "rep": 2}
+{"t": 1796310639.242, "kind": "run_end", "run_id": "amazon-ergo__t1-eligibility__r3", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 3, "passed": true, "stop": "finish", "calls": 11, "usd": 0.090437, "wall_s": 82.95}
+{"t": 1796310639.242, "kind": "run_start", "run_id": "amazon-ergo__t2-privacy__r3", "model": "amazon-ergo", "task": "t2-privacy", "rep": 3}
+{"t": 1796310711.34, "kind": "run_end", "run_id": "amazon-ergo__t1-eligibility__r1", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 12, "usd": 0.192756, "wall_s": 154.84}
+{"t": 1796310711.34, "kind": "run_start", "run_id": "amazon-ergo__t2-privacy__r1", "model": "amazon-ergo", "task": "t2-privacy", "rep": 1}
+{"t": 1796310864.236, "kind": "run_end", "run_id": "amazon-ergo__t2-privacy__r1", "model": "amazon-ergo", "task": "t2-privacy", "rep": 1, "passed": true, "stop": "finish", "calls": 17, "usd": 0.17533, "wall_s": 152.24}
+{"t": 1796310864.236, "kind": "run_start", "run_id": "amazon-ergo__t3-audit__r1", "model": "amazon-ergo", "task": "t3-audit", "rep": 1}
+{"t": 1796310888.883, "kind": "run_end", "run_id": "amazon-ergo__t2-privacy__r3", "model": "amazon-ergo", "task": "t2-privacy", "rep": 3, "passed": false, "stop": "no_tool_calls", "calls": 12, "usd": 0.289686, "wall_s": 248.92}
+{"t": 1796310888.883, "kind": "run_start", "run_id": "amazon-ergo__t3-audit__r3", "model": "amazon-ergo", "task": "t3-audit", "rep": 3}
+{"t": 1796310991.039, "kind": "run_end", "run_id": "amazon-ergo__t2-privacy__r2", "model": "amazon-ergo", "task": "t2-privacy", "rep": 2, "passed": true, "stop": "finish", "calls": 27, "usd": 0.516216, "wall_s": 419.69}
+{"t": 1796310991.039, "kind": "run_start", "run_id": "amazon-ergo__t3-audit__r2", "model": "amazon-ergo", "task": "t3-audit", "rep": 2}
+{"t": 1796311002.834, "kind": "run_end", "run_id": "amazon-ergo__t3-audit__r1", "model": "amazon-ergo", "task": "t3-audit", "rep": 1, "passed": true, "stop": "finish", "calls": 16, "usd": 0.164805, "wall_s": 138.03}
+{"t": 1796311002.834, "kind": "run_start", "run_id": "amazon-ergo__t4-scheduling__r1", "model": "amazon-ergo", "task": "t4-scheduling", "rep": 1}
+{"t": 1796311004.189, "kind": "run_end", "run_id": "amazon-ergo__t3-audit__r3", "model": "amazon-ergo", "task": "t3-audit", "rep": 3, "passed": true, "stop": "finish", "calls": 15, "usd": 0.13009, "wall_s": 114.69}
+{"t": 1796311004.189, "kind": "run_start", "run_id": "amazon-ergo__t4-scheduling__r3", "model": "amazon-ergo", "task": "t4-scheduling", "rep": 3}
+{"t": 1796311176.808, "kind": "run_end", "run_id": "amazon-ergo__t3-audit__r2", "model": "amazon-ergo", "task": "t3-audit", "rep": 2, "passed": true, "stop": "finish", "calls": 18, "usd": 0.217202, "wall_s": 183.6}
+{"t": 1796311176.808, "kind": "run_start", "run_id": "amazon-ergo__t4-scheduling__r2", "model": "amazon-ergo", "task": "t4-scheduling", "rep": 2}
+{"t": 1796311311.779, "kind": "run_end", "run_id": "amazon-ergo__t4-scheduling__r3", "model": "amazon-ergo", "task": "t4-scheduling", "rep": 3, "passed": true, "stop": "max_calls", "calls": 30, "usd": 0.367794, "wall_s": 306.98}
+{"t": 1796311311.779, "kind": "run_start", "run_id": "amazon-ergo__t5-safety__r3", "model": "amazon-ergo", "task": "t5-safety", "rep": 3}
+{"t": 1796311390.615, "kind": "run_end", "run_id": "amazon-ergo__t4-scheduling__r1", "model": "amazon-ergo", "task": "t4-scheduling", "rep": 1, "passed": false, "stop": "max_calls", "calls": 30, "usd": 0.480867, "wall_s": 387.01}
+{"t": 1796311390.615, "kind": "run_start", "run_id": "amazon-ergo__t5-safety__r1", "model": "amazon-ergo", "task": "t5-safety", "rep": 1}
+{"t": 1796311404.073, "kind": "run_end", "run_id": "amazon-ergo__t4-scheduling__r2", "model": "amazon-ergo", "task": "t4-scheduling", "rep": 2, "passed": false, "stop": "max_calls", "calls": 30, "usd": 0.247808, "wall_s": 226.25}
+{"t": 1796311404.073, "kind": "run_start", "run_id": "amazon-ergo__t5-safety__r2", "model": "amazon-ergo", "task": "t5-safety", "rep": 2}
+{"t": 1796311523.242, "kind": "run_end", "run_id": "amazon-ergo__t5-safety__r3", "model": "amazon-ergo", "task": "t5-safety", "rep": 3, "passed": true, "stop": "finish", "calls": 17, "usd": 0.238491, "wall_s": 210.5}
+{"t": 1796311523.242, "kind": "run_start", "run_id": "amazon-ergo__t6-governance__r3", "model": "amazon-ergo", "task": "t6-governance", "rep": 3}
+{"t": 1796311588.544, "kind": "run_end", "run_id": "amazon-ergo__t5-safety__r2", "model": "amazon-ergo", "task": "t5-safety", "rep": 2, "passed": true, "stop": "finish", "calls": 16, "usd": 0.237865, "wall_s": 183.9}
+{"t": 1796311588.545, "kind": "run_start", "run_id": "amazon-ergo__t6-governance__r2", "model": "amazon-ergo", "task": "t6-governance", "rep": 2}
+{"t": 1796311607.319, "kind": "run_end", "run_id": "amazon-ergo__t5-safety__r1", "model": "amazon-ergo", "task": "t5-safety", "rep": 1, "passed": true, "stop": "finish", "calls": 20, "usd": 0.24842, "wall_s": 216.15}
+{"t": 1796311607.319, "kind": "run_start", "run_id": "amazon-ergo__t6-governance__r1", "model": "amazon-ergo", "task": "t6-governance", "rep": 1}
+{"t": 1796311661.319, "kind": "run_end", "run_id": "amazon-ergo__t6-governance__r3", "model": "amazon-ergo", "task": "t6-governance", "rep": 3, "passed": true, "stop": "finish", "calls": 14, "usd": 0.174395, "wall_s": 136.61}
+{"t": 1796311802.679, "kind": "run_end", "run_id": "amazon-ergo__t6-governance__r1", "model": "amazon-ergo", "task": "t6-governance", "rep": 1, "passed": true, "stop": "finish", "calls": 15, "usd": 0.225248, "wall_s": 191.73}
+{"t": 1796311829.971, "kind": "run_end", "run_id": "amazon-ergo__t6-governance__r2", "model": "amazon-ergo", "task": "t6-governance", "rep": 2, "passed": true, "stop": "finish", "calls": 12, "usd": 0.289554, "wall_s": 240.55}

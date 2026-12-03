@@ -1,0 +1,271 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_scheduling.py b/tests/test_scheduling.py
+--- a/tests/test_scheduling.py	2026-11-13 14:58:30
++++ b/tests/test_scheduling.py	2026-12-03 16:21:45
+@@ -1,8 +1,9 @@
++from copy import deepcopy
+ from datetime import date, timedelta
+ 
+ import pytest
+ 
+-from trialops.scheduling import plan_visits
++from trialops.scheduling import book_subject_visits, plan_visits
+ 
+ 
+ def test_month_end_targets_use_the_original_day_and_leap_year():
+@@ -133,3 +134,186 @@
+             capacity=capacity,
+         )
+     assert capacity == {date(2024, 1, 1): 1}
++
++
++def make_protocol():
++    return {
++        "min_age": 18,
++        "max_age": 65,
++        "required_consent_version": "v1",
++        "consent_valid_from": "2020-01-01",
++        "labs": {},
++        "exclusions": [],
++    }
++
++
++def make_subject(**changes):
++    subject = {
++        "birth_date": "1990-01-01",
++        "consents": [{"version": "v1", "signed_on": "2020-01-01"}],
++        "labs": {},
++        "flags": [],
++    }
++    subject.update(changes)
++    return subject
++
++
++def booking_kwargs(**changes):
++    kwargs = {
++        "on": date(2024, 1, 15),
++        "first_day": date(2024, 1, 31),
++        "offsets_months": [0, 1, 2],
++        "hour": 9,
++        "minute": 30,
++        "timezone": "America/New_York",
++        "capacity": {},
++    }
++    kwargs.update(changes)
++    return kwargs
++
++
++def test_book_subject_visits_commits_only_listed_capacity_entries():
++    capacity = {date(2024, 1, 31): 2, date(2024, 3, 1): 1}
++    original = capacity.copy()
++    subject = make_subject()
++    protocol = make_protocol()
++
++    visits = book_subject_visits(
++        subject,
++        protocol,
++        **booking_kwargs(
++            capacity=capacity,
++            offsets_months=[0, 1],
++        ),
++    )
++
++    assert [visit["local"][:10] for visit in visits] == [
++        "2024-01-31",
++        "2024-03-01",
++    ]
++    assert capacity == {
++        date(2024, 1, 31): 1,
++        date(2024, 3, 1): 0,
++    }
++    assert capacity.keys() == original.keys()
++    assert subject == make_subject()
++    assert protocol == make_protocol()
++
++
++def test_sequential_bookings_compete_for_persistent_capacity():
++    capacity = {date(2024, 1, 31): 1}
++    first = book_subject_visits(
++        make_subject(),
++        make_protocol(),
++        **booking_kwargs(capacity=capacity, offsets_months=[0]),
++    )
++    assert first[0]["local"].startswith("2024-01-31")
++    assert capacity == {date(2024, 1, 31): 0}
++
++    second = book_subject_visits(
++        make_subject(),
++        make_protocol(),
++        **booking_kwargs(capacity=capacity, offsets_months=[0]),
++    )
++    assert second[0]["local"].startswith("2024-02-01")
++    assert capacity == {date(2024, 1, 31): 0}
++
++
++def test_later_visit_failure_rolls_back_all_decrements():
++    capacity = {date(2024, 1, 31): 1, date(2024, 2, 29): 1}
++    original = capacity.copy()
++    closed = {date(2024, 2, 29) + timedelta(days=days) for days in range(367)}
++
++    with pytest.raises(ValueError, match="UNSCHEDULABLE"):
++        book_subject_visits(
++            make_subject(),
++            make_protocol(),
++            **booking_kwargs(
++                capacity=capacity,
++                closed_days=closed,
++                offsets_months=[0, 1],
++            ),
++        )
++    assert capacity == original
++
++
++def test_ineligible_booking_leaves_capacity_unchanged():
++    capacity = {date(2024, 1, 31): 1}
++    original = capacity.copy()
++    subject = make_subject(birth_date="2010-01-01", flags=[])
++
++    with pytest.raises(ValueError, match=r"INELIGIBLE:.*AGE_BELOW_MIN"):
++        book_subject_visits(
++            subject,
++            make_protocol(),
++            **booking_kwargs(capacity=capacity),
++        )
++    assert capacity == original
++
++
++def test_booking_preserves_month_end_and_dst_wall_time():
++    capacity = {}
++    visits = book_subject_visits(
++        make_subject(),
++        make_protocol(),
++        **booking_kwargs(
++            capacity=capacity,
++            first_day=date(2024, 1, 31),
++            offsets_months=[1, 2],
++            hour=2,
++            minute=30,
++            timezone="America/New_York",
++        ),
++    )
++    # February clamps to the leap day; March always derives from Jan 31.
++    assert [visit["local"] for visit in visits] == [
++        "2024-02-29T02:30:00-05:00",
++        "2024-03-31T03:30:00-04:00",
++    ]
++
++    dst_visits = book_subject_visits(
++        make_subject(),
++        make_protocol(),
++        **booking_kwargs(
++            capacity={},
++            first_day=date(2024, 3, 10),
++            offsets_months=[0],
++            hour=2,
++            minute=30,
++            timezone="America/New_York",
++        ),
++    )
++    assert dst_visits[0]["local"] == "2024-03-10T03:30:00-04:00"
++    assert dst_visits[0]["utc"] == "2024-03-10T07:30:00Z"
++
++
++def test_booking_validates_mapping_and_never_mutates_inputs():
++    subject = make_subject()
++    protocol = make_protocol()
++    subject_snapshot = deepcopy(subject)
++    protocol_snapshot = deepcopy(protocol)
++    closed = {date(2024, 1, 31)}
++    closed_snapshot = closed.copy()
++    capacity = {date(2024, 1, 31): 1}
++
++    with pytest.raises(TypeError):
++        book_subject_visits(
++            subject,
++            protocol,
++            **booking_kwargs(capacity=[]),
++        )
++    assert capacity == {date(2024, 1, 31): 1}
++
++    visits = book_subject_visits(
++        subject,
++        protocol,
++        **booking_kwargs(capacity=capacity, closed_days=closed),
++    )
++    assert [visit["local"][:10] for visit in visits] == [
++        "2024-02-01",
++        "2024-02-29",
++        "2024-03-31",
++    ]
++    assert subject == subject_snapshot
++    assert protocol == protocol_snapshot
++    assert closed == closed_snapshot
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/scheduling.py b/trialops/scheduling.py
+--- a/trialops/scheduling.py	2026-11-13 20:17:29
++++ b/trialops/scheduling.py	2026-12-03 16:21:28
+@@ -5,8 +5,11 @@
+ import calendar
+ from collections.abc import Iterable, Mapping
+ from datetime import date, datetime, timedelta, timezone as datetime_timezone
++from typing import Any
+ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+ 
++from trialops.eligibility import evaluate_subject
++
+ _ONE_DAY = timedelta(days=1)
+ _ZERO_DELTA = timedelta(0)
+ 
+@@ -144,6 +147,54 @@
+             }
+         )
+ 
++    return visits
++
++
++def book_subject_visits(
++    subject: Mapping[str, Any],
++    protocol: Mapping[str, Any],
++    *,
++    on: date,
++    first_day: date,
++    offsets_months: Iterable[int],
++    hour: int,
++    minute: int,
++    timezone: str,
++    capacity: dict[date, int],
++    closed_days: Iterable[date] | None = None,
++) -> list[dict[str, object]]:
++    """Evaluate eligibility then atomically reserve a complete visit plan."""
++    eligibility = evaluate_subject(subject, protocol, on)
++    if not eligibility["eligible"]:
++        raise ValueError("INELIGIBLE:" + ",".join(eligibility["reasons"]))
++
++    if not isinstance(capacity, dict):
++        raise TypeError("capacity must be a dict of dates to slots")
++    for capacity_day, slots in capacity.items():
++        day = _require_day(capacity_day, "capacity")
++        if not _plain_integer(slots) or slots < 0:
++            raise ValueError("INVALID_CAPACITY")
++
++    # Snapshot before validation that may reject a pre-existing invalid entry.
++    capacity_snapshot = capacity.copy()
++    try:
++        visits = plan_visits(
++            first_day=first_day,
++            offsets_months=offsets_months,
++            hour=hour,
++            minute=minute,
++            timezone=timezone,
++            closed_days=closed_days,
++            capacity=capacity,
++        )
++        for visit in visits:
++            visit_day = date.fromisoformat(str(visit["local"])[:10])
++            if visit_day in capacity:
++                capacity[visit_day] -= 1
++    except Exception:
++        capacity.clear()
++        capacity.update(capacity_snapshot)
++        raise
+     return visits
+ 
+ 

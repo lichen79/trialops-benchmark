@@ -304,7 +304,7 @@ pytest suites.
                  ┌───────▼────────┐    tools: list/read/write/edit/run_tests/finish
                  │  agent.py loop │ ────────────────────────────────────────────────┐
                  │  ≤30 calls     │    ┌─────────────┐        ┌──────────────────┐  │
-                 │  ≤20 min wall  │───▶│ OpenAIAdapt.│──▶ SigV4 proxy :8787 ──▶ Bedrock OpenAI surface (Kimi, GLM)
+                 │  ≤20 min wall  │───▶│ OpenAIAdapt.│──▶ SigV4 proxy :8787 ──▶ Bedrock OpenAI surface (Kimi, GLM, Ergo)
                  └───────┬────────┘    ├─────────────┤        ├──────────────────┤  │
                          │             │ ConverseAdap│──▶ boto3 ──────────────▶ Bedrock Converse (Opus, Fable)
                          │             └─────────────┘        └──────────────────┘  │
@@ -624,12 +624,17 @@ injected into `tests/` — see USERGUIDE.md §3 for the exact recipes.
 
 ### 5.2 Two API surfaces, one semantics
 
-| | OpenAIAdapter (Kimi, GLM) | ConverseAdapter (Opus, Fable) |
+| | OpenAIAdapter (Kimi, GLM, Ergo) | ConverseAdapter (Opus, Fable) |
 |---|---|---|
 | Endpoint | Bedrock OpenAI-compatible Chat Completions via local SigV4 proxy `127.0.0.1:8787` | Bedrock Converse via boto3 in us-west-2 |
 | Tool schema | `tools=[{type:function, function:{...}}]` | `toolConfig.tools[].toolSpec` (same JSON schema) |
 | Usage normalization | `prompt_tokens`, `completion_tokens`, `completion_tokens_details.reasoning_tokens`, `prompt_tokens_details.cached_tokens` (**cached is a subset** of prompt tokens) | `inputTokens + cacheRead + cacheWrite` (**cache fields are additive**), `outputTokens`; no reasoning breakdown |
 | Malformed args in history | `_replayable()`: invalid JSON replayed as `{}` (Bedrock re-validates earlier calls every request) with the failure counted | same shared helper |
+
+Ergo uses the same tool schemas and completion ceiling but requires
+`max_completion_tokens`; its runs pin `reasoning_effort="medium"` and the Global
+`amazon.ergo-1.0` inference profile. Existing Kimi/GLM request parameters are
+unchanged. See [ERGO.md](ERGO.md) for prices, setup, and measured-data workflows.
 
 Known asymmetry (kept deliberately, and disclosed): the Claude adapters set no
 cache points, so Claude costs are upper bounds; Kimi/GLM show 89–94% of input
@@ -714,7 +719,7 @@ adding skips/xfails, or tuning collection.
    kimi-k3.1-pro --tasks t1 --reps 1`) — proves proxy, credentials, grading,
    ledger, dashboard end-to-end for ≈ $0.08–0.40.
 3. **Matrix gate**: full `--reps 3`; watch progress live on the dashboard;
-   then `summarize.py` (always reads `out/`).
+   then `summarize.py` (defaults to `out/`; set `P117_OUT` for another matrix).
 
 ### 9.2 Add a new task (checklist)
 
@@ -733,14 +738,17 @@ adding skips/xfails, or tuning collection.
 ### 9.3 Add a new model (checklist)
 
 1. `harness/run_matrix.py:MODELS` — label → (`openai` | `converse`, Bedrock
-   model ID). OpenAI-compatible models go through the SigV4 proxy; Claude-class
-   models through Converse.
+   model ID, adapter options). OpenAI-compatible models go through the SigV4
+   proxy; Claude-class models through Converse. Use adapter options for
+   model-specific token parameters or reasoning effort.
 2. `harness/meter.py:PRICES` — the list price **of the route you will call**
    (Global vs US CRIS differ; see §6).
 3. Confirm model access in us-west-2 (Console → Bedrock) and, for open-weight
    models, that the proxy signs for that model family.
-4. For official reporting also update `summarize.py:ORDER/OPEN` and
-   `dashboard.py:DEFAULT_MODELS/OPEN_WEIGHTS`. Smoke first (§9.1.2).
+4. For official reporting also update `summarize.py:ORDER/OPEN`,
+   `dashboard.py:DEFAULT_MODELS/OPEN_WEIGHTS`, `radar_chart.py:MODELS`, and the
+   Matplotlib colors/order. Smoke first (§9.1.2); publish five-dimension scores
+   only from complete measured sessions.
 
 ### 9.4 Known limitations and open design questions
 

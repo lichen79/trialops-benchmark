@@ -1,0 +1,2 @@
+{"t": 1796310048.489, "kind": "run_start", "run_id": "amazon-ergo__t1-eligibility__r1", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 1}
+{"t": 1796310163.749, "kind": "run_end", "run_id": "amazon-ergo__t1-eligibility__r1", "model": "amazon-ergo", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 10, "usd": 0.149745, "wall_s": 114.31}

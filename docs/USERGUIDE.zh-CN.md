@@ -16,7 +16,7 @@ uv venv /tmp/p117/venv --python 3.11
 uv pip install --python /tmp/p117/venv/bin/python httpx boto3 pytest "tzdata==2025.2"
 aws sts get-caller-identity --profile <your-aws-profile>                      # 凭证是否有效？
 k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --port 8787 \
-  --model us.moonshotai.kimi-k3 &                                  # Kimi/GLM 的 SigV4 代理
+  --model us.moonshotai.kimi-k3 &                                  # Kimi/GLM/Ergo 的 SigV4 代理
 
 # 1. 预检：参考镜像必须全绿（完整循环见 §3）
 cd reference/t4-scheduling && /tmp/p117/venv/bin/python -m pytest -q test_hidden_scheduling.py && cd ../..
@@ -25,8 +25,9 @@ cd reference/t4-scheduling && /tmp/p117/venv/bin/python -m pytest -q test_hidden
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1
 
-# 3. 完整矩阵（72 次运行，约 $39）—— 终端 1
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3
+# 3. 历史四模型矩阵（72 次运行，约 $39）—— 终端 1
+/tmp/p117/venv/bin/python harness/run_matrix.py \
+  --models kimi-k3.1-pro,glm-5.3,claude-opus-5.5,claude-fable-5-2 --reps 3
 
 # 4. 实时仪表板 —— 终端 2（可选但推荐）
 python3 harness/dashboard.py --port 8788       # 打开 http://127.0.0.1:8788
@@ -41,8 +42,8 @@ python3 harness/dashboard.py --port 8788       # 打开 http://127.0.0.1:8788
 |---|---|---|
 | Python 3.11 | `taskrepo/pyproject.toml` 锁定 `>=3.11,<3.12`；评分运行时为 3.11 且 `tzdata==2025.2`。推荐用 `uv` 安装。 | `uv python list \| grep 3.11` |
 | AWS 凭证 | 一个可在 **us-west-2** 调用 Bedrock 的 AWS CLI 配置。本指南使用占位符 `<your-aws-profile>`，请全部替换为你自己的 AWS CLI 配置名。 | `aws sts get-caller-identity --profile <your-aws-profile>` |
-| Bedrock 模型访问 | 在 us-west-2 启用：`global.moonshotai.kimi-k3.1`、`us.zai.glm-5.3`、`us.anthropic.claude-opus-5-5`、`global.anthropic.claude-fable-5-2`（控制台 → Bedrock → Model access）。GLM 5.3 另有企业资格门槛，仅支持跨区域路由。 | 控制台 |
-| `k3eval` SigV4 代理 | Kimi 与 GLM 由 Bedrock 的 OpenAI 兼容接口提供服务，框架经本地 `127.0.0.1:8787` 签名代理访问。Claude 直接使用 boto3 Converse，不需要代理（但仍建议启动——框架会从代理进程自动读取 AWS profile）。 | `ps aux \| grep "k3eval proxy"` |
+| Bedrock 模型访问 | 在 us-west-2 启用：`global.moonshotai.kimi-k3.1`、`us.zai.glm-5.3`、`us.anthropic.claude-opus-5-5`、`global.anthropic.claude-fable-5-2`（控制台 → Bedrock → Model access）。GLM 5.3 另有企业资格门槛，仅支持跨区域路由。Ergo 扩展还需启用 `global.amazon.ergo-1.0`，见 [ERGO.md](ERGO.md)。 | 控制台 |
+| `k3eval` SigV4 代理 | Kimi、GLM 与 Ergo 由 Bedrock 的 OpenAI 兼容接口提供服务，框架经本地 `127.0.0.1:8787` 签名代理访问。Claude 直接使用 boto3 Converse，不需要代理（但仍建议启动——框架会从代理进程自动读取 AWS profile）。 | `ps aux \| grep "k3eval proxy"` |
 | 预算 | 矩阵约 $39 标价 + 约 $6 冒烟。计量器在 **$90** 硬停（上限 **$100**）。 | — |
 
 > **关于原始环境的说明：** 旧文档曾引用 `/tmp/p116/venv`，该虚拟环境已损坏
@@ -59,7 +60,7 @@ uv pip install --python /tmp/p117/venv/bin/python httpx boto3 pytest "tzdata==20
 
 | 包 | 用途 |
 |---|---|
-| `httpx` | `OpenAIAdapter` → 代理（Kimi、GLM） |
+| `httpx` | `OpenAIAdapter` → 代理（Kimi、GLM、Ergo） |
 | `boto3` | `ConverseAdapter` → Bedrock Converse（Opus、Fable） |
 | `pytest` | 智能体 `run_tests` 工具与评分器 |
 | `tzdata==2025.2` | DST 安全调度测试锁定的时区数据库 |
@@ -122,12 +123,16 @@ HH:MM:SS kimi-k3.1-pro__t1-eligibility__r1: PASS stop=finish calls=9 fmt=0 api_e
 确认产物存在：`out-smoke-v2/results.jsonl`（1 行）、`spend.jsonl`（每次调用一行）、
 `events.jsonl`（run_start + run_end）、`expected.json`，以及
 `runs/<run_id>/{transcript.json,diff.patch}`。
-`harness/summarize.py` 只读取 `out/`，绝不读取冒烟目录——不要对冒烟数据做汇总。
+`harness/summarize.py` 默认读取 `out/`；可通过 `P117_OUT` 汇总另一个完整矩阵。
+不要在五维分析中使用不完整的冒烟数据。
 
-## 5. 完整矩阵（72 次运行，约 $39 标价）
+## 5. 历史完整矩阵（72 次运行，约 $39 标价）
+
+当前的五模型、90 次运行扩展见 [Ergo 指南](ERGO.md)。复现原始四模型测量：
 
 ```bash
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3
+/tmp/p117/venv/bin/python harness/run_matrix.py \
+  --models kimi-k3.1-pro,glm-5.3,claude-opus-5.5,claude-fable-5-2 --reps 3
 ```
 
 预期情况：
@@ -179,7 +184,8 @@ python3 harness/dashboard.py --out out-smoke-v2 --port 8789   # 改为观察冒�
 /tmp/p117/venv/bin/python harness/summarize.py
 ```
 
-写出 `out/results.json` 与 `out/results.md`（并打印表格）。只统计四个官方模型。
+写出 `out/results.json` 与 `out/results.md`（并打印表格）。统计四个历史模型以及
+存在的 Ergo 结果，忽略未知模型标签。
 官方测量（2026-11-13）的头条数字：Kimi 15/18（$0.257/通过）、GLM 9/18（$1.021）、
 Opus 15/18（$0.418）、Fable 18/18（$1.111）；现场复测（2026-11-14）：
 14/10/14/18。小幅波动属正常（温度、重试、延迟）；大幅偏离则需先排查再比较。
@@ -197,7 +203,7 @@ Opus 15/18（$0.418）、Fable 18/18（$1.111）；现场复测（2026-11-14）�
 | `spend.jsonl` | 计量器 | 每次调用一行：归一化 `usage`、`usd`、累计 `total_usd` |
 | `runs/<run_id>/transcript.json` | 运行器 | 逐次调用的原文内容、工具调用、工具结果、用量 |
 | `runs/<run_id>/diff.patch` | 运行器 | 智能体仓库相对纯净起点的 `diff -ruN` |
-| `results.json`、`results.md` | 汇总器 | 四个官方模型的汇总表 |
+| `results.json`、`results.md` | 汇总器 | 四个历史模型以及存在的 Ergo 结果汇总表 |
 
 一次运行只有在隐藏套件与全量套件**都**以 0 退出时才通过，且至少有 1 个
 测试通过、零 skip/xfail/xpass。`trialops/*.py` 与 `tests/test_*.py` 之外的
@@ -213,7 +219,7 @@ Opus 15/18（$0.418）、Fable 18/18（$1.111）；现场复测（2026-11-14）�
 | `/tmp/p116/venv` 报 `No module named pytest` | 该环境已损坏。按 §2 新建——不要修复。 |
 | 日志 `credentials expired, stopping this worker` | SSO/STS 过期 → `aws sso login --profile <your-aws-profile>`，同一命令续跑；已完成运行会被跳过。 |
 | `global.*` 推理配置反复 `503` | Global CRIS 容量限流（原始运行中命中过 Opus）。把 `harness/run_matrix.py:MODELS` 中的模型 ID 换成 US 配置（如 `us.anthropic.claude-opus-5-5`），**并**更新 `harness/meter.py:PRICES` 的价格（US CRIS $4.40/$22/$0.22 vs Global $4/$20/$0.20），并像 README 那样记录替换。 |
-| Kimi/GLM 泳道全部快速连接失败 | 代理未监听 → 重启 `k3eval proxy …`（§2）；检查 `lsof -iTCP:8787 -sTCP:LISTEN`。 |
+| Kimi/GLM/Ergo 泳道全部快速连接失败 | 代理未监听 → 重启 `k3eval proxy …`（§2）；检查 `lsof -iTCP:8787 -sTCP:LISTEN`。 |
 | 评分尾部 `unauthorized file changes: …` | 刻意设计：智能体把临时/探针文件留在了 `trialops/` 之外，或在 `tests/` 放了非 `test_*` 文件。该次运行确属失败。 |
 | 评分尾部 `ImportError: cannot import name …` | 智能体漏掉了多部分提示的另一半（如 `execute_reuse_export`）。同样确属失败——查看 `runs/<run_id>/diff.patch`。 |
 | 转录中 `error: tests timed out after 90s` | 智能体代码很可能死循环；按原样评分。 |

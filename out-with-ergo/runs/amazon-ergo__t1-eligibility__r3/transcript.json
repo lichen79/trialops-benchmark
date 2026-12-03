@@ -1,0 +1,297 @@
+[
+ {
+  "call": 1,
+  "t": 1.88,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_18b57a11fb4b55d9a99f3eed91724fbb",
+    "name": "list_files",
+    "arguments": "{\"path\":\".\"}"
+   }
+  ],
+  "usage": {
+   "input": 849,
+   "output": 26,
+   "reasoning": 11,
+   "cache_read": 0,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 3.58,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d9483aa8972d57a3820ffd85b213b5a3",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/eligibility.py\"}"
+   },
+   {
+    "id": "call_4a6636d0e2a753f3ad4ce704e3076b2c",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_eligibility.py\"}"
+   },
+   {
+    "id": "call_3f5fa2c6eedf587e9cf9ed7869c576de",
+    "name": "read_file",
+    "arguments": "{\"path\":\"README.md\"}"
+   },
+   {
+    "id": "call_223634bae1b05a50bf33fd34783f5122",
+    "name": "read_file",
+    "arguments": "{\"path\":\"pyproject.toml\"}"
+   }
+  ],
+  "usage": {
+   "input": 992,
+   "output": 111,
+   "reasoning": 36,
+   "cache_read": 0,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Deterministic eligibility checks for synthetic screening data.\"\"\"\n\nfrom datetime import date, datetime\nimport math\nfrom collections.abc import Mapping\nfrom typing import Any\n\n\ndef _value(mapping: Mapping[str, Any], key: str, prefix: str) -> Any:\n    try:\n        return mapping[key]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {prefix}.{key}\") from None\n\n\ndef _mapping(value: Any, field: str) -> Mapping[str, Any]:\n    if not isinstance(value, Mapping):\n        raise ValueError(f\"{field} must be a mapping\")\n    return value\n\n\ndef _iso_date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value:\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\ndef _string_list(value: Any, field: str) -> list[str]:\n    if not isinstance(value, list):\n        raise ValueError(f\"{field} must be a list\")\n    for item in value:\n        _string(item, field)\n    return value\n\n\ndef _number(value: Any, field: str) -> int | float:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise ValueError(f\"{field} must be a number\")\n    if isinstance(value, float) and not math.isfinite(value):\n        raise ValueError(f\"{field} must be finite\")\n    return value\n\n\ndef _age(birth_date: date, on: date) -> int:\n    return on.year - birth_date.year - (\n        (on.month, on.day) < (birth_date.month, birth_date.day)\n    )\n\n\ndef evaluate_subject(\n    subject: Mapping[str, Any], protocol: Mapping[str, Any], on: date\n) -> dict[str, Any]:\n    \"\"\"Evaluate one fictional subject against a synthetic protocol.\n\n    The most recent consent signed on or before ``on`` is selected, including\n    when that consent is retired or has the wrong version. All returned reason\n    codes follow the protocol-defined ordering.\n    \"\"\"\n\n    subject = _mapping(subject, \"subject\")\n    protocol = _mapping(protocol, \"protocol\")\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n\n    birth_date = _iso_date(_value(subject, \"birth_date\", \"subject\"), \"subject.birth_date\")\n    consents = _value(subject, \"consents\", \"subject\")\n    subject_labs = _mapping(_value(subject, \"labs\", \"subject\"), \"subject.labs\")\n    flags = set(\n        _string_list(_value(subject, \"flags\", \"subject\"), \"subject.flags\")\n    )\n\n    min_age = _value(protocol, \"min_age\", \"protocol\")\n    max_age = _value(protocol, \"max_age\", \"protocol\")\n    for value, field in ((min_age, \"protocol.min_age\"), (max_age, \"protocol.max_age\")):\n        if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n            raise ValueError(f\"{field} must be a nonnegative integer\")\n",
+   "from datetime import date\n\nimport pytest\n\nfrom trialops.eligibility import evaluate_subject\n\n\ndef make_protocol():\n    return {\n        \"min_age\": 18,\n        \"max_age\": 30,\n        \"required_consent_version\": \"v2\",\n        \"consent_valid_from\": \"2024-01-01\",\n        \"labs\": {\"A\": [1, 3], \"Z\": [10, 20]},\n        \"exclusions\": [\"DO_NOT_ENROLL\", \"PRIOR\"],\n    }\n\n\ndef make_subject():\n    return {\n        \"birth_date\": \"2000-06-15\",\n        \"consents\": [{\"version\": \"v2\", \"signed_on\": \"2024-06-15\"}],\n        \"labs\": {\"A\": 2, \"Z\": 15},\n        \"flags\": [],\n    }\n\n\ndef test_same_day_consent_and_inclusive_age_and_lab_boundaries():\n    protocol = make_protocol()\n    protocol[\"min_age\"] = protocol[\"max_age\"] = 24\n    subject = make_subject()\n    subject[\"labs\"] = {\"A\": 1, \"Z\": 20}\n\n    assert evaluate_subject(subject, protocol, date(2024, 6, 15)) == {\n        \"eligible\": True,\n        \"reasons\": [],\n        \"consent_version\": \"v2\",\n    }\n\n\ndef test_reason_order_and_retired_wrong_consent_version():\n    protocol = make_protocol()\n    subject = make_subject()\n    subject.update(\n        birth_date=\"1970-01-01\",\n        consents=[{\"version\": \"v1\", \"signed_on\": \"2023-12-31\"}],\n        flags=[\"PRIOR\", \"DO_NOT_ENROLL\"],\n        labs={\"Z\": 21, \"A\": 0},\n    )\n\n    result = evaluate_subject(subject, protocol, date(2024, 6, 15))\n\n    assert result == {\n        \"eligible\": False,\n        \"reasons\": [\n            \"CONSENT_MISSING\",\n            \"CONSENT_VERSION\",\n            \"AGE_ABOVE_MAX\",\n            \"EXCLUSION_DO_NOT_ENROLL\",\n            \"EXCLUSION_PRIOR\",\n            \"LAB_A_LOW\",\n            \"LAB_Z_HIGH\",\n        ],\n        \"consent_version\": \"v1\",\n    }\n\n\ndef test_leap_day_birthday_is_computed_on_the_evaluation_date():\n    protocol = make_protocol()\n    protocol.update(min_age=24, max_age=24, labs={}, exclusions=[])\n    subject = make_subject()\n    subject.update(\n        birth_date=\"2000-02-29\",\n        consents=[{\"version\": \"v2\", \"signed_on\": \"2024-01-01\"}],\n        labs={},\n    )\n\n    before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))\n    on_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))\n\n    assert before_birthday[\"reasons\"] == [\"AGE_BELOW_MIN\"]\n    assert on_birthday[\"eligible\"] is True\n\n\ndef test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():\n    subject = make_subject()\n    subject[\"consents\"] = [\n        {\"version\": \"v9\", \"signed_on\": \"2025-01-01\"},\n        {\"version\": \"v1\", \"signed_on\": \"2024-02-01\"},\n        {\"version\": \"v2\", \"signed_on\": \"2024-01-01\"},\n    ]\n\n    result = evaluate_subject(subject, make_protocol(), date(2024, 6, 15))\n\n    assert result[\"consent_version\"] == \"v1\"\n    assert result[\"reasons\"] == [\"CONSENT_VERSION\"]\n\n\ndef test_malformed_required_fields_raise_field_naming_value_errors():\n    subject = make_subject()\n    subject[\"birth_date\"] = \"not-a-date\"\n    with pytest.raises(ValueError, match=\"birth_date\"):\n        evaluate_subject(subject, make_protocol(), date(2024, 6, ",
+   "# trialops\n\nA standard-library Python package for synthetic clinical-trial operations. All subjects, events, and identifiers in tests are fictional. The rules are benchmark fixtures, not medical, legal, or regulatory guidance.\n\nJobs add eligibility evaluation, privacy-preserving export, audit chaining, timezone-safe scheduling, safety follow-up triage, and data-reuse governance. Hidden tests exercise boundary conditions and existing-suite compatibility.\n",
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 5.35,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_db82a0979e19522484b699912d0a62d6",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"tests/test_eligibility.py -v\"}"
+   }
+  ],
+  "usage": {
+   "input": 4174,
+   "output": 45,
+   "reasoning": 22,
+   "cache_read": 0,
+   "cache_write": 4170
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n============================= test session starts ==============================\nplatform darwin -- Python 3.11.13, pytest-9.2.0, pluggy-1.7.0\nrootdir: /private/tmp/p117/runs/amazon-ergo__t1-eligibility__r3/repo\nconfigfile: pyproject.toml\nplugins: anyio-4.16.0\ncollected 5 items\n\ntests/test_eligibility.py .....                                          [100%]\n\n============================== 5 passed in 0.01s ===============================\n"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 14.78,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_34fa19b9ad3052c8b95c29c3993bb89f",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-v\"}"
+   }
+  ],
+  "usage": {
+   "input": 4340,
+   "output": 3267,
+   "reasoning": 3251,
+   "cache_read": 4170,
+   "cache_write": 166
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n============================= test session starts ==============================\nplatform darwin -- Python 3.11.13, pytest-9.2.0, pluggy-1.7.0\nrootdir: /private/tmp/p117/runs/amazon-ergo__t1-eligibility__r3/repo\nconfigfile: pyproject.toml\ntestpaths: tests\nplugins: anyio-4.16.0\ncollected 47 items\n\ntests/test_audit.py .......                                              [ 14%]\ntests/test_eligibility.py .....                                          [ 25%]\ntests/test_governance.py ..........                                      [ 46%]\ntests/test_privacy.py ......                                             [ 59%]\ntests/test_safety.py .....                                               [ 70%]\ntests/test_scheduling.py .............                                   [ 97%]\ntests/test_smoke.py .                                                    [100%]\n\n============================== 47 passed in 0.04s ==============================\n"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 20.85,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_c4c0444d355d56c5a04e31597e159e5d",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/__init__.py\"}"
+   },
+   {
+    "id": "call_203dd8a3f5fe5a5f8143fabce687bef8",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_smoke.py\"}"
+   },
+   {
+    "id": "call_1f83cc5e44125d89be6fb7ea23dd35d9",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/privacy.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 4602,
+   "output": 1951,
+   "reasoning": 1890,
+   "cache_read": 4336,
+   "cache_write": 262
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Synthetic trial-operations helpers used by the Bedrock coding benchmark.\"\"\"\n",
+   "def test_trialops_package_imports():\n    import trialops\n    assert trialops.__doc__\n",
+   "\"\"\"Purpose-scoped, pseudonymized exports of fictional subject records.\"\"\"\n\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime\nfrom typing import Any\nimport hashlib\nimport hmac\nimport json\nimport re\n\n\n_ID_PATTERN = re.compile(r\"[A-Za-z0-9_-]+\\Z\")\n\n\ndef _field(record: Mapping[str, Any], name: str) -> Any:\n    try:\n        return record[name]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {name}\") from None\n\n\ndef _date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _text(value: Any, field: str, *, nonempty: bool = False) -> str:\n    if not isinstance(value, str) or (nonempty and not value):\n        qualifier = \"a non-empty\" if nonempty else \"a\"\n        raise ValueError(f\"{field} must be {qualifier} string\")\n    return value\n\n\ndef export_subjects(\n    subjects: Iterable[Mapping[str, Any]], *, purpose: str, secret: str, on: date\n) -> dict[str, Any]:\n    \"\"\"Export only active, unpurged records without direct identifiers.\"\"\"\n\n    purpose = _text(purpose, \"purpose\", nonempty=True)\n    secret = _text(secret, \"secret\", nonempty=True)\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n    if isinstance(subjects, (str, bytes, Mapping)) or not isinstance(\n        subjects, Iterable\n    ):\n        raise ValueError(\"subjects must be an iterable of records\")\n\n    try:\n        secret_bytes = secret.encode(\"utf-8\")\n        purpose.encode(\"utf-8\")\n    except UnicodeError:\n        raise ValueError(\"purpose and secret must contain valid Unicode\") from None\n\n    rows: list[dict[str, Any]] = []\n    seen_ids: set[str] = set()\n\n    for subject in subjects:\n        if not isinstance(subject, Mapping):\n            raise ValueError(\"each subject must be a mapping\")\n\n        subject_id = _text(_field(subject, \"id\"), \"id\", nonempty=True)\n        if _ID_PATTERN.fullmatch(subject_id) is None:\n            raise ValueError(\"id must match [A-Za-z0-9_-]+\")\n        if subject_id in seen_ids:\n            raise ValueError(\"DUPLICATE_SUBJECT_ID\")\n        seen_ids.add(subject_id)\n\n        _text(_field(subject, \"name\"), \"name\")\n        birth_date = _date(_field(subject, \"birth_date\"), \"birth_date\")\n        _text(_field(subject, \"email\"), \"email\")\n        country = _text(_field(subject, \"country\"), \"country\")\n\n        visits_value = _field(subject, \"visits\")\n        if not isinstance(visits_value, list):\n            raise ValueError(\"visits must be a list\")\n        visits = sorted(\n            (_date(value, \"visits\") for value in visits_value),\n            key=lambda value: value,\n        )\n\n        consents_value = _field(subject, \"consents\")\n        if not isinstance(consents_value, list):\n            raise ValueError"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 32.3,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_eb020241c6ce5fa8a92868bac64ad222",
+    "name": "list_files",
+    "arguments": "{\"path\":\"tests\"}"
+   },
+   {
+    "id": "call_0405eaac09de51a6a94db96e5ad38366",
+    "name": "list_files",
+    "arguments": "{\"path\":\"trialops\"}"
+   }
+  ],
+  "usage": {
+   "input": 6098,
+   "output": 3854,
+   "reasoning": 3823,
+   "cache_read": 4598,
+   "cache_write": 1496
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "tests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py",
+   "trialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 7,
+  "t": 34.1,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d2da46af40e950e5b230e36fd8d54fbb",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   }
+  ],
+  "usage": {
+   "input": 6248,
+   "output": 110,
+   "reasoning": 94,
+   "cache_read": 6094,
+   "cache_write": 150
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n"
+  ]
+ },
+ {
+  "call": 8,
+  "t": 41.26,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_ddd24fee9cf356f0b1663b1d95023265",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q --disable-warnings --maxfail=1\"}"
+   },
+   {
+    "id": "call_6fdc0de1a38753b59c8895547ac9c74b",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/governance.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 6290,
+   "output": 1826,
+   "reasoning": 1781,
+   "cache_read": 6244,
+   "cache_write": 42
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n",
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,"
+  ]
+ },
+ {
+  "call": 9,
+  "t": 47.99,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_41fb521285db5338a7d97afe0c0d692b",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"tests/test_eligibility.py::test_leap_day_birthday_is_computed_on_the_evaluation_date -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 7930,
+   "output": 1678,
+   "reasoning": 1635,
+   "cache_read": 6286,
+   "cache_write": 1640
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.                                                                        [100%]\n"
+  ]
+ },
+ {
+  "call": 10,
+  "t": 55.14,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_37da58c7bc7e58b0a8aad4b4a53ce90b",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q tests/test_eligibility.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 7999,
+   "output": 1887,
+   "reasoning": 1864,
+   "cache_read": 7926,
+   "cache_write": 69
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.....                                                                    [100%]\n"
+  ]
+ },
+ {
+  "call": 11,
+  "t": 82.95,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a32634f697f250c581f0d22f08ec2289",
+    "name": "finish",
+    "arguments": "{\"summary\":\"Verified `evaluate_subject` in `trialops/eligibility.py` implements the full contract: latest-at-or-before-`on` consent selection across all versions (no fallback), consent version/validity checks, exact age computation, inclusive age/lab bounds, protocol-ordered exclusions, and lab-name-sorted lab reasons. Missing/malformed inputs raise field-naming `ValueError`s, and the selected consent version is returned even when invalid. The existing tests cover leap-day birthdays, same-day consent, retired/wrong consent, exact age/lab boundaries, reason ordering, and malformed fields. Full suite: 47 passed.\"}"
+   }
+  ],
+  "usage": {
+   "input": 8048,
+   "output": 10937,
+   "reasoning": 10790,
+   "cache_read": 7995,
+   "cache_write": 49
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "ok"
+  ]
+ }
+]

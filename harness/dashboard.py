@@ -33,8 +33,8 @@ sys.path.insert(0, str(HERE))
 
 from meter import BUDGET_USD, HARD_STOP_USD  # noqa: E402
 
-DEFAULT_MODELS = ["kimi-k3.1-pro", "glm-5.3", "claude-opus-5.5", "claude-fable-5-2"]
-OPEN_WEIGHTS = {"kimi-k3.1-pro", "glm-5.3"}
+DEFAULT_MODELS = ["kimi-k3.1-pro", "glm-5.3", "amazon-ergo", "claude-opus-5.5", "claude-fable-5-2"]
+OPEN_WEIGHTS = {"kimi-k3.1-pro", "glm-5.3", "amazon-ergo"}
 
 
 def _read_jsonl(path: Path) -> list[dict]:

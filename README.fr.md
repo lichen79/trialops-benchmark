@@ -26,10 +26,17 @@ tests cachés sont fixés avant les exécutions. Deux sessions indépendantes on
 - `out-live/` — ré-exécution en direct, 2026-11-14 (56/72 réussies, 41,33 $),
   analysée dans [`out-live/REPORT.md`](out-live/REPORT.md)
 
+Amazon Ergo-1.0 a été mesuré séparément le 2026-12-03 : **15/18 réussies pour
+4,2945 $**. Ces exécutions ne modifient pas les tableaux historiques à quatre
+modèles. Une nouvelle matrice par défaut à cinq modèles comprend 90 exécutions.
+Voir le [rapport Ergo mesuré](out-ergo/REPORT.md) et le
+[guide d'intégration](docs/ERGO.md).
+
 | Modèle | ID modèle Bedrock | API | Route et tarif Standard par million de jetons |
 |---|---|---|---|
 | Kimi K3.1 Pro Highspeed | `global.moonshotai.kimi-k3.1` | Chat Completions compatible OpenAI via proxy SigV4 local | Global CRIS · 4 $ entrée / 20 $ sortie / 0,20 $ lecture cache |
 | GLM 5.3 | `us.zai.glm-5.3` | Chat Completions compatible OpenAI via proxy SigV4 local | US CRIS · 1,848 $ / 5,808 $ / 0,3432 $ |
+| Amazon Ergo-1.0 | `global.amazon.ergo-1.0` | Chat Completions compatible OpenAI via proxy SigV4 local | Global CRIS · 1 $ entrée / 3 $ sortie / 0,03 $ lecture cache / 1,25 $ écriture cache (30 min) |
 | Claude Opus 5.5 | `us.anthropic.claude-opus-5-5` | Bedrock Converse via `ConverseAdapter` | US CRIS · 4,40 $ / 22 $ / 0,22 $ (tarif Global : 4 $ / 20 $ / 0,20 $) |
 | Claude Fable 5.2 | `global.anthropic.claude-fable-5-2` | Bedrock Converse via `ConverseAdapter` | Global CRIS · 8 $ / 40 $ / 0,20 $ |
 
@@ -58,19 +65,43 @@ gouvernance (t2) en n'implémentant jamais la fonction d'intégration ; GLM heur
 noteur rejette automatiquement. Taxonomie complète des échecs avec preuves dans
 [`out-live/REPORT.md`](out-live/REPORT.md).
 
-## Vue en cinq dimensions (144 exécutions groupées, 36 par modèle)
+## Mesure d'Amazon Ergo-1.0 (isolée, 2026-12-03)
+
+Ergo a utilisé `global.amazon.ergo-1.0` avec effort de raisonnement moyen et les
+mêmes invites, outils, limites, départ et notation. Médianes : **16,0 appels /
+187,8 s** ; coût/réussite : **0,2863 $**. Arrêts : 14 `finish`, 3 `max_calls`,
+1 `no_tool_calls` ; aucune erreur API et aucun appel malformé.
+
+| Travail | Réussite | Tests cachés réussis / exécutés |
+|---|---:|---:|
+| t1-eligibility | 3/3 | 57/57 |
+| t2-privacy | 2/3 | 66/66 |
+| t3-audit | 3/3 | 171/171 |
+| t4-scheduling | 1/3 | 26/26 |
+| t5-safety | 3/3 | 45/45 |
+| t6-governance | 3/3 | 135/135 |
+
+Voir [`out-ergo/REPORT.md`](out-ergo/REPORT.md) pour les coûts, les preuves
+d'échec et la réserve sur le départ initial.
+
+## Vue en cinq dimensions (162 exécutions : 36 par modèle historique + 18 Ergo)
 
 | Modèle | Exactitude du code | Exigences | Intégration | Efficacité d'appels | Discipline de livraison |
 |---|---|---|---|---|---|
 | Kimi K3.1 Pro | 1163/1170 (99,4 %) | 30/36 | 17/24 | 9,0 appels · 36/36 finish | 36/36 |
 | GLM 5.3 | 796/808 (98,5 %) | 31/36 | 16/24 | 30,0 appels · 7/36 finish | 7/36 |
+| Amazon Ergo-1.0 | 500/500 (100 %) | 15/18 | 9/12 | 16,0 appels · 14/18 finish | 14/18 |
 | Claude Opus 5.5 | 946/946 (100 %) | 30/36 | 17/24 | 6,0 appels · 36/36 finish | 35/36 |
 | Claude Fable 5.2 | 1170/1170 (100 %) | 36/36 | 24/24 | 5,0 appels · 36/36 finish | 36/36 |
 
-![Radar en cinq dimensions comparant les quatre modèles](docs/assets/five-dimensions-radar.fr.png)
+Les scores d'Ergo proviennent d'une session de 18 exécutions ; les autres modèles
+en ont 36 chacun. Comparer les taux normalisés en tenant compte de cette différence.
+
+![Radar en cinq dimensions comparant les cinq modèles](docs/assets/five-dimensions-radar.fr.png)
 
 Pour le radar, l'efficacité est normalisée par
-`50 × (1 − appels médians / 30) + 50 × (finish naturels / 36)` ; les autres
+`50 × (1 − appels médians / 30) + 50 × (finish naturels / exécutions mesurées)` ;
+le dénominateur est 36 pour les modèles historiques et 18 pour Ergo. Les autres
 axes affichent leurs pourcentages mesurés. [PNG](docs/assets/five-dimensions-radar.fr.png) ·
 [données](docs/assets/five-dimensions-radar.json) ·
 [générateur](harness/radar_chart_mpl.py).
@@ -92,6 +123,10 @@ format/API). Tableaux détaillés par travail :
 - Les déficits de Kimi et d'Opus se concentrent chacun dans exactement une
   cellule d'exigence : le format figé `INELIGIBLE:` de t4 (Kimi) et la fonction
   d'intégration manquante de t2 (Opus) — déterministes sur les deux sessions.
+- Ergo égale la meilleure exactitude et ne suit que Fable en intégration, mais
+  trois arrêts au plafond et un arrêt d'inactivité réduisent son efficacité et sa
+  discipline. Son coût/réussite de 0,286 $ est le deuxième plus bas après Kimi ;
+  une seule session Ergo est mesurée.
 - Fable domine les cinq dimensions (meilleure efficacité composite : 91,7), au prix de 5,4× la dépense de Kimi
   (39,96 $ vs 7,46 $).
 
@@ -106,6 +141,8 @@ reference/      miroirs de référence indépendants par travail (vérité terra
                 les six réussissent leurs 195 cas de test cachés)
 out/            résultats de la matrice officielle (2026-11-13, 72 exécutions)
 out-live/       résultats de la ré-exécution (2026-11-14, 72 exécutions) + REPORT.md
+out-ergo/       matrice Ergo isolée (2026-12-03, 18 exécutions) + REPORT.md
+out-with-ergo/  jeu combiné pour tableau de bord à cinq modèles (90 exécutions)
 out-opus-us/    ensemble de remplacement Opus US-CRIS cité par la matrice officielle
 out-smoke/      session de fumée d'origine ; out-smoke-v2/ exécution de validation
 docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
@@ -118,6 +155,8 @@ docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
 | Guide utilisateur (reproduction pas à pas) | [docs/USERGUIDE.md](docs/USERGUIDE.md) | [docs/USERGUIDE.zh-CN.md](docs/USERGUIDE.zh-CN.md) | [docs/USERGUIDE.fr.md](docs/USERGUIDE.fr.md) |
 | Document de conception des tests | [docs/TESTDESIGN.md](docs/TESTDESIGN.md) | [docs/TESTDESIGN.zh-CN.md](docs/TESTDESIGN.zh-CN.md) | [docs/TESTDESIGN.fr.md](docs/TESTDESIGN.fr.md) |
 | Dernier rapport de mesure | [out-live/REPORT.md](out-live/REPORT.md) | — | — |
+| Intégration Amazon Ergo (configuration + nouvelles exécutions) | [docs/ERGO.md](docs/ERGO.md) | — | — |
+| Rapport de mesure Amazon Ergo, 2026-12-03 | [out-ergo/REPORT.md](out-ergo/REPORT.md) | — | — |
 
 ## Démarrage rapide
 
@@ -125,14 +164,14 @@ docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
 cd demo  # racine de ce dépôt
 uv venv /tmp/p117/venv --python 3.11
 uv pip install --python /tmp/p117/venv/bin/python httpx boto3 pytest "tzdata==2025.2"
-# Proxy SigV4 pour les modèles compatibles OpenAI (Kimi/GLM) :
+# Proxy SigV4 pour les modèles compatibles OpenAI (Kimi/GLM/Ergo) :
 k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --port 8787 \
   --model us.moonshotai.kimi-k3 &
 
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1     # fumée : une exécution, ≈ 0,10–0,40 $
 python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # suivre en direct
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # matrice complète (72)
+/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # matrice actuelle à cinq modèles (90)
 /tmp/p117/venv/bin/python harness/summarize.py                # agréger les résultats
 ```
 

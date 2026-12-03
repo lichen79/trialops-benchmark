@@ -1,0 +1,18 @@
+{
+ "generated_at": "2026-12-03T15:00:48Z",
+ "reps": 1,
+ "models": [
+  "amazon-ergo"
+ ],
+ "tasks": [
+  "t1-eligibility"
+ ],
+ "runs": [
+  {
+   "run_id": "amazon-ergo__t1-eligibility__r1",
+   "model": "amazon-ergo",
+   "task": "t1-eligibility",
+   "rep": 1
+  }
+ ]
+}

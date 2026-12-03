@@ -1,0 +1,130 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-03 16:26:14
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
++from itertools import permutations
+ 
+ import pytest
+ 
+@@ -83,11 +84,24 @@
+             [event("A", follow_up_of="B"), event("B", follow_up_of="A")],
+             now=datetime(2024, 1, 1, tzinfo=timezone.utc),
+         )
++    with pytest.raises(ValueError, match="FOLLOW_UP_CYCLE"):
++        triage_events(
++            [event("A", follow_up_of="A")],
++            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++        )
+     with pytest.raises(ValueError, match="MIXED_CASE"):
+         triage_events(
+             [event("A"), event("B", follow_up_of="A", event_code="OTHER")],
+             now=datetime(2024, 1, 1, tzinfo=timezone.utc),
+         )
++    with pytest.raises(ValueError, match="MIXED_CASE"):
++        triage_events(
++            [
++                event("A"),
++                event("B", follow_up_of="A", subject_pseudonym="subject-002"),
++            ],
++            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++        )
+ 
+ 
+ def test_naive_now_and_onset_are_rejected():
+@@ -96,5 +110,81 @@
+     with pytest.raises(ValueError, match="INVALID_ONSET"):
+         triage_events(
+             [event("A", onset="2024-01-01T00:00:00")],
++            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++        )
++
++
++@pytest.mark.parametrize("order", list(permutations(range(4))))
++def test_input_order_does_not_affect_output(order):
++    events = [
++        event("E1", onset="2024-01-01T00:00:00Z", source="site-b"),
++        event(
++            "E2",
++            follow_up_of="E1",
++            onset="2024-01-03T00:00:00+00:00",
++            seriousness="hospitalization",
++            source="site-a",
++        ),
++        event("E3", onset="2023-12-31T19:00:00-05:00", source="site-c"),
++        event(
++            "E4",
++            follow_up_of="E1",
++            onset="2024-01-02T00:00:00Z",
++            seriousness="fatal",
++            source="site-a",
++            uncertain=True,
++        ),
++    ]
++    now = datetime(2024, 2, 1, tzinfo=timezone.utc)
++    expected = triage_events(events, now=now)
++    assert triage_events([events[index] for index in order], now=now) == expected
++
++
++def test_seriousness_precedence_and_report_clocks():
++    now = datetime(2024, 1, 1, tzinfo=timezone.utc)
++    cases = {
++        case["case_id"]: case
++        for case in triage_events(
++            [
++                event("fatal", onset="2024-01-01T00:00:00Z", seriousness="fatal"),
++                event(
++                    "life",
++                    onset="2024-01-01T00:00:00Z",
++                    seriousness="life_threatening",
++                ),
++                event(
++                    "hosp",
++                    onset="2024-01-01T00:00:00Z",
++                    seriousness="hospitalization",
++                ),
++                event("other", onset="2024-01-01T00:00:00Z", seriousness="other"),
++            ],
++            now=now,
++        )
++    }
++    assert [cases[name]["report_by"] for name in ("fatal", "life", "hosp", "other")] == [
++        "2024-01-08T00:00:00Z",
++        "2024-01-08T00:00:00Z",
++        "2024-01-16T00:00:00Z",
++        "2024-01-31T00:00:00Z",
++    ]
++
++
++def test_overdue_is_strict_and_based_on_earliest_onset():
++    events = [
++        event("E2", follow_up_of="E1", onset="2024-01-10T00:00:00Z"),
++        event("E1", onset="2024-01-01T00:00:00Z", seriousness="hospitalization"),
++    ]
++    report_by = datetime(2024, 1, 16, tzinfo=timezone.utc)
++    assert triage_events(events, now=report_by)[0]["overdue"] is False
++    assert triage_events(events, now=report_by + timedelta(microseconds=1))[0][
++        "overdue"
++    ] is True
++
++
++def test_unknown_seriousness_is_rejected():
++    with pytest.raises(ValueError, match="INVALID_SERIOUSNESS"):
++        triage_events(
++            [event("A", seriousness="unknown")],
+             now=datetime(2024, 1, 1, tzinfo=timezone.utc),
+         )
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/safety.py b/trialops/safety.py
+--- a/trialops/safety.py	2026-11-13 14:56:20
++++ b/trialops/safety.py	2026-12-03 16:26:42
+@@ -45,7 +45,7 @@
+         if value.tzinfo is None or value.utcoffset() is None:
+             raise ValueError(error_code)
+         return value.astimezone(timezone.utc)
+-    except (OverflowError, ValueError) as exc:
++    except (OverflowError, TypeError, ValueError) as exc:
+         raise ValueError(error_code) from exc
+ 
+ 

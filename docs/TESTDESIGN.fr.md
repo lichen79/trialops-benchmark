@@ -324,7 +324,7 @@ cachées faisant autorité.
                  ┌───────▼────────┐    outils : list/read/write/edit/run_tests/finish
                  │  boucle agent  │ ─────────────────────────────────────────────┐
                  │  ≤30 appels    │    ┌─────────────┐      ┌─────────────────┐  │
-                 │  ≤20 min       │──▶│ OpenAIAdapt.│─▶ proxy SigV4 :8787 ─▶ surface OpenAI Bedrock (Kimi, GLM)
+                 │  ≤20 min       │──▶│ OpenAIAdapt.│─▶ proxy SigV4 :8787 ─▶ surface OpenAI Bedrock (Kimi, GLM, Ergo)
                  └───────┬────────┘    ├─────────────┤      ├─────────────────┤  │
                          │             │ ConverseAdap│─▶ boto3 ───────────▶ Bedrock Converse (Opus, Fable)
                          │             └─────────────┘      └─────────────────┘  │
@@ -667,7 +667,7 @@ t5–t6 exigent une injection dans `tests/` — recettes exactes dans
 
 ### 5.2 Deux surfaces API, une même sémantique
 
-| | OpenAIAdapter (Kimi, GLM) | ConverseAdapter (Opus, Fable) |
+| | OpenAIAdapter (Kimi, GLM, Ergo) | ConverseAdapter (Opus, Fable) |
 |---|---|---|
 | Point de terminaison | Chat Completions compatible OpenAI via proxy SigV4 local `127.0.0.1:8787` | Bedrock Converse via boto3 en us-west-2 |
 | Schéma d'outils | `tools=[{type:function, function:{...}}]` | `toolConfig.tools[].toolSpec` (même JSON schema) |
@@ -780,13 +780,16 @@ ou supprimant des tests, en ajoutant des skips/xfails ou en réglant la collecte
 ### 9.3 Ajouter un modèle (checklist)
 
 1. `harness/run_matrix.py:MODELS` — label → (`openai` | `converse`, ID modèle
-   Bedrock). Les modèles compatibles OpenAI passent par le proxy SigV4 ; les
-   modèles de classe Claude par Converse.
+   Bedrock, options d'adaptateur). Les modèles compatibles OpenAI passent par le
+   proxy SigV4 ; les modèles de classe Claude par Converse. Utiliser les options
+   pour les paramètres de jetons ou d'effort de raisonnement propres au modèle.
 2. `harness/meter.py:PRICES` — le tarif **de la route que vous appellerez** (§6).
 3. Confirmer l'accès au modèle en us-west-2 (Console → Bedrock) et, pour les
    modèles open-weight, que le proxy signe pour cette famille.
-4. Pour le rapport officiel, mettre aussi à jour `summarize.py:ORDER/OPEN` et
-   `dashboard.py:DEFAULT_MODELS/OPEN_WEIGHTS`. Fumée d'abord (§9.1.2).
+4. Pour le rapport officiel, mettre aussi à jour `summarize.py:ORDER/OPEN`,
+   `dashboard.py:DEFAULT_MODELS/OPEN_WEIGHTS`, `radar_chart.py:MODELS` et les
+   couleurs/ordres Matplotlib. Fumée d'abord (§9.1.2) ; ne publier les cinq
+   dimensions qu'à partir de sessions mesurées complètes.
 
 ### 9.4 Limites connues et questions ouvertes
 

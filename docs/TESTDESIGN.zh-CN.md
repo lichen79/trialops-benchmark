@@ -279,7 +279,7 @@ Agent 与评分机制（§5）、计量与执行（§§6–7）、统计解释�
                  ┌───────▼────────┐    工具：list/read/write/edit/run_tests/finish
                  │  agent.py 循环 │ ────────────────────────────────────────────┐
                  │  ≤30 次调用    │    ┌─────────────┐      ┌────────────────┐  │
-                 │  ≤20 分钟      │──▶│ OpenAIAdapt.│─▶ SigV4 代理 :8787 ─▶ Bedrock OpenAI 接口（Kimi、GLM）
+                 │  ≤20 分钟      │──▶│ OpenAIAdapt.│─▶ SigV4 代理 :8787 ─▶ Bedrock OpenAI 接口（Kimi、GLM、Ergo）
                  └───────┬────────┘    ├─────────────┤      ├────────────────┤  │
                          │             │ ConverseAdap│─▶ boto3 ──────────▶ Bedrock Converse（Opus、Fable）
                          │             └─────────────┘      └────────────────┘  │
@@ -559,7 +559,7 @@ Agent 与评分机制（§5）、计量与执行（§§6–7）、统计解释�
 
 ### 5.2 两种 API 接口，同一语义
 
-| | OpenAIAdapter（Kimi、GLM） | ConverseAdapter（Opus、Fable） |
+| | OpenAIAdapter（Kimi、GLM、Ergo） | ConverseAdapter（Opus、Fable） |
 |---|---|---|
 | 端点 | 经本地 SigV4 代理 `127.0.0.1:8787` 的 Bedrock OpenAI 兼容 Chat Completions | 经 boto3 的 us-west-2 Bedrock Converse |
 | 工具模式 | `tools=[{type:function, function:{...}}]` | `toolConfig.tools[].toolSpec`（同一 JSON schema） |
@@ -649,12 +649,14 @@ Kimi/GLM 的输入 token 有 89–94% 以约 1/10 价格的缓存读取计入。
 ### 9.3 新增模型（清单）
 
 1. `harness/run_matrix.py:MODELS`——标签 →（`openai` | `converse`，
-   Bedrock 模型 ID）。OpenAI 兼容模型走 SigV4 代理；Claude 类走 Converse。
+   Bedrock 模型 ID，适配器选项）。OpenAI 兼容模型走 SigV4 代理；Claude 类走
+   Converse。模型专属的 token 参数或推理强度通过适配器选项配置。
 2. `harness/meter.py:PRICES`——**实际调用路由**的标价（§6）。
 3. 在 us-west-2 确认模型访问（控制台 → Bedrock）；开放权重模型还需确认
    代理可为该模型族签名。
-4. 官方报告还需更新 `summarize.py:ORDER/OPEN` 与
-   `dashboard.py:DEFAULT_MODELS/OPEN_WEIGHTS`。先冒烟（§9.1.2）。
+4. 官方报告还需更新 `summarize.py:ORDER/OPEN`、
+   `dashboard.py:DEFAULT_MODELS/OPEN_WEIGHTS`、`radar_chart.py:MODELS` 以及
+   Matplotlib 的颜色与顺序。先冒烟（§9.1.2）；五维得分只能基于完整实测会话发布。
 
 ### 9.4 已知局限与开放设计问题
 

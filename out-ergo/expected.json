@@ -1,0 +1,125 @@
+{
+ "generated_at": "2026-12-03T15:09:15Z",
+ "reps": 3,
+ "models": [
+  "amazon-ergo"
+ ],
+ "tasks": [
+  "t1-eligibility",
+  "t2-privacy",
+  "t3-audit",
+  "t4-scheduling",
+  "t5-safety",
+  "t6-governance"
+ ],
+ "runs": [
+  {
+   "run_id": "amazon-ergo__t1-eligibility__r1",
+   "model": "amazon-ergo",
+   "task": "t1-eligibility",
+   "rep": 1
+  },
+  {
+   "run_id": "amazon-ergo__t2-privacy__r1",
+   "model": "amazon-ergo",
+   "task": "t2-privacy",
+   "rep": 1
+  },
+  {
+   "run_id": "amazon-ergo__t3-audit__r1",
+   "model": "amazon-ergo",
+   "task": "t3-audit",
+   "rep": 1
+  },
+  {
+   "run_id": "amazon-ergo__t4-scheduling__r1",
+   "model": "amazon-ergo",
+   "task": "t4-scheduling",
+   "rep": 1
+  },
+  {
+   "run_id": "amazon-ergo__t5-safety__r1",
+   "model": "amazon-ergo",
+   "task": "t5-safety",
+   "rep": 1
+  },
+  {
+   "run_id": "amazon-ergo__t6-governance__r1",
+   "model": "amazon-ergo",
+   "task": "t6-governance",
+   "rep": 1
+  },
+  {
+   "run_id": "amazon-ergo__t1-eligibility__r2",
+   "model": "amazon-ergo",
+   "task": "t1-eligibility",
+   "rep": 2
+  },
+  {
+   "run_id": "amazon-ergo__t2-privacy__r2",
+   "model": "amazon-ergo",
+   "task": "t2-privacy",
+   "rep": 2
+  },
+  {
+   "run_id": "amazon-ergo__t3-audit__r2",
+   "model": "amazon-ergo",
+   "task": "t3-audit",
+   "rep": 2
+  },
+  {
+   "run_id": "amazon-ergo__t4-scheduling__r2",
+   "model": "amazon-ergo",
+   "task": "t4-scheduling",
+   "rep": 2
+  },
+  {
+   "run_id": "amazon-ergo__t5-safety__r2",
+   "model": "amazon-ergo",
+   "task": "t5-safety",
+   "rep": 2
+  },
+  {
+   "run_id": "amazon-ergo__t6-governance__r2",
+   "model": "amazon-ergo",
+   "task": "t6-governance",
+   "rep": 2
+  },
+  {
+   "run_id": "amazon-ergo__t1-eligibility__r3",
+   "model": "amazon-ergo",
+   "task": "t1-eligibility",
+   "rep": 3
+  },
+  {
+   "run_id": "amazon-ergo__t2-privacy__r3",
+   "model": "amazon-ergo",
+   "task": "t2-privacy",
+   "rep": 3
+  },
+  {
+   "run_id": "amazon-ergo__t3-audit__r3",
+   "model": "amazon-ergo",
+   "task": "t3-audit",
+   "rep": 3
+  },
+  {
+   "run_id": "amazon-ergo__t4-scheduling__r3",
+   "model": "amazon-ergo",
+   "task": "t4-scheduling",
+   "rep": 3
+  },
+  {
+   "run_id": "amazon-ergo__t5-safety__r3",
+   "model": "amazon-ergo",
+   "task": "t5-safety",
+   "rep": 3
+  },
+  {
+   "run_id": "amazon-ergo__t6-governance__r3",
+   "model": "amazon-ergo",
+   "task": "t6-governance",
+   "rep": 3
+  }
+ ]
+}

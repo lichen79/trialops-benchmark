@@ -1,7 +1,7 @@
-"""Run six synthetic trial-operations jobs across four models on Amazon Bedrock.
+"""Run six synthetic trial-operations jobs across up to five models on Amazon Bedrock.
 
-    /tmp/p116/venv/bin/python presentation117/demo/harness/run_matrix.py --reps 3
-Results append to demo/out/results.jsonl; spend to demo/out/spend.jsonl.
+    /tmp/p117/venv/bin/python harness/run_matrix.py --reps 3
+Results append to the selected P117_OUT directory (demo/out by default).
 Completed run IDs are skipped, so the matrix can be resumed.
 """
 
@@ -26,11 +26,14 @@ from agent import ConverseAdapter, OpenAIAdapter, grade, run_agent  # noqa: E402
 from meter import HARD_STOP_USD, Meter  # noqa: E402
 
 MODELS = {
-    # label: (adapter kind, Bedrock model id)
-    "kimi-k3.1-pro": ("openai", "global.moonshotai.kimi-k3.1"),
-    "glm-5.3": ("openai", "us.zai.glm-5.3"),
-    "claude-opus-5.5": ("converse", "us.anthropic.claude-opus-5-5"),
-    "claude-fable-5-2": ("converse", "global.anthropic.claude-fable-5-2"),
+    # label: (adapter kind, Bedrock model id, adapter options)
+    "kimi-k3.1-pro": ("openai", "global.moonshotai.kimi-k3.1", {}),
+    "glm-5.3": ("openai", "us.zai.glm-5.3", {}),
+    # Ergo's Chat Completions API uses max_completion_tokens and supports explicit reasoning effort.
+    "amazon-ergo": ("openai", "global.amazon.ergo-1.0",
+                    {"token_parameter": "max_completion_tokens", "reasoning_effort": "medium"}),
+    "claude-opus-5.5": ("converse", "us.anthropic.claude-opus-5-5", {}),
+    "claude-fable-5-2": ("converse", "global.anthropic.claude-fable-5-2", {}),
 }
 
 OUT = Path(os.environ.get("P117_OUT", DEMO / "out"))
@@ -66,8 +69,9 @@ def _event(kind: str, **fields) -> None:
 
 
 def worker(label: str, tasks: list[dict], reps: list[int], meter: Meter, log) -> None:
-    kind, model_id = MODELS[label]
-    adapter = OpenAIAdapter(model_id) if kind == "openai" else ConverseAdapter(model_id, _proxy_profile())
+    kind, model_id, adapter_options = MODELS[label]
+    adapter = (OpenAIAdapter(model_id, **adapter_options) if kind == "openai"
+               else ConverseAdapter(model_id, _proxy_profile()))
     have = done_runs()
     for rep in reps:
         for task in tasks:

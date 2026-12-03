@@ -1,0 +1,821 @@
+[
+ {
+  "call": 1,
+  "t": 1.5,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_7851d166bce951568bbcc79838805b32",
+    "name": "list_files",
+    "arguments": "{\"path\":\".\"}"
+   }
+  ],
+  "usage": {
+   "input": 1036,
+   "output": 25,
+   "reasoning": 10,
+   "cache_read": 1032,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 3.48,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_74132bbb02325959b1c6954b42346360",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\"}"
+   },
+   {
+    "id": "call_3cce051909fb55fc808b106382ea62ca",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_scheduling.py\"}"
+   },
+   {
+    "id": "call_3dc99507ea79524a88142d40350e9044",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/eligibility.py\"}"
+   },
+   {
+    "id": "call_3d8c6df36d1f5d97991ee67c3e19ced7",
+    "name": "read_file",
+    "arguments": "{\"path\":\"README.md\"}"
+   }
+  ],
+  "usage": {
+   "input": 1179,
+   "output": 94,
+   "reasoning": 16,
+   "cache_read": 1175,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    ",
+   "from datetime import date, timedelta\n\nimport pytest\n\nfrom trialops.scheduling import plan_visits\n\n\ndef test_month_end_targets_use_the_original_day_and_leap_year():\n    visits = plan_visits(\n        first_day=date(2024, 1, 31),\n        offsets_months=[1, 2, 12],\n        hour=9,\n        minute=5,\n        timezone=\"America/New_York\",\n    )\n\n    assert [visit[\"offset_months\"] for visit in visits] == [1, 2, 12]\n    assert [visit[\"local\"] for visit in visits] == [\n        \"2024-02-29T09:05:00-05:00\",\n        \"2024-03-31T09:05:00-04:00\",\n        \"2025-01-31T09:05:00-05:00\",\n    ]\n    assert visits[0][\"utc\"] == \"2024-02-29T14:05:00Z\"\n\n\ndef test_new_york_spring_forward_moves_forward_by_the_gap():\n    [visit] = plan_visits(\n        first_day=date(2024, 3, 10),\n        offsets_months=[0],\n        hour=2,\n        minute=30,\n        timezone=\"America/New_York\",\n    )\n\n    assert visit == {\n        \"offset_months\": 0,\n        \"local\": \"2024-03-10T03:30:00-04:00\",\n        \"utc\": \"2024-03-10T07:30:00Z\",\n    }\n\n\ndef test_new_york_fall_back_uses_fold_zero():\n    [visit] = plan_visits(\n        first_day=date(2024, 11, 3),\n        offsets_months=[0],\n        hour=1,\n        minute=30,\n        timezone=\"America/New_York\",\n    )\n\n    assert visit[\"local\"] == \"2024-11-03T01:30:00-04:00\"\n    assert visit[\"utc\"] == \"2024-11-03T05:30:00Z\"\n\n\ndef test_paris_gap_uses_the_resulting_utc_offset():\n    [visit] = plan_visits(\n        first_day=date(2024, 3, 31),\n        offsets_months=[0],\n        hour=2,\n        minute=30,\n        timezone=\"Europe/Paris\",\n    )\n\n    assert visit[\"local\"] == \"2024-03-31T03:30:00+02:00\"\n    assert visit[\"utc\"] == \"2024-03-31T01:30:00Z\"\n\n\ndef test_closures_and_shared_capacity_do_not_mutate_inputs():\n    closed = {date(2024, 1, 31)} | {\n        date(2024, 2, day) for day in range(1, 29)\n    }\n    capacity = {date(2024, 2, 29): 1}\n    original_closed = closed.copy()\n\n    visits = plan_visits(\n        first_day=date(2024, 1, 31),\n        offsets_months=[0, 1],\n        hour=10,\n        minute=0,\n        timezone=\"America/New_York\",\n        closed_days=closed,\n        capacity=capacity,\n    )\n\n    assert [visit[\"local\"][:10] for visit in visits] == [\n        \"2024-02-29\",\n        \"2024-03-01\",\n    ]\n    assert capacity == {date(2024, 2, 29): 1}\n    assert closed == original_closed\n\n\n@pytest.mark.parametrize(\"offsets\", [[-1], [0, 0], [True], [0.5]])\ndef test_invalid_offsets_are_rejected(offsets):\n    with pytest.raises(ValueError):\n        plan_visits(\n            first_day=date(2024, 1, 1),\n            offsets_months=offsets,\n            hour=9,\n            minute=0,\n            timezone=\"America/New_York\",\n        )\n\n\n@pytest.mark.parametrize(\n    (\"hour\", \"minute\", \"zone\"),\n    [(24, 0, \"America/New_York\"), (0, 60, \"America/New_York\"), (0, 0, \"Not/A_Real_Zone\")],\n)\ndef test_invalid_times_and_zones_are_rejected(hour, minute, zone):\n    with pytest.raises(ValueError):\n        plan_visits(\n            first_day=date(2024, 1, 1),\n            offsets_month",
+   "\"\"\"Deterministic eligibility checks for synthetic screening data.\"\"\"\n\nfrom datetime import date, datetime\nimport math\nfrom collections.abc import Mapping\nfrom typing import Any\n\n\ndef _value(mapping: Mapping[str, Any], key: str, prefix: str) -> Any:\n    try:\n        return mapping[key]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {prefix}.{key}\") from None\n\n\ndef _mapping(value: Any, field: str) -> Mapping[str, Any]:\n    if not isinstance(value, Mapping):\n        raise ValueError(f\"{field} must be a mapping\")\n    return value\n\n\ndef _iso_date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value:\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\ndef _string_list(value: Any, field: str) -> list[str]:\n    if not isinstance(value, list):\n        raise ValueError(f\"{field} must be a list\")\n    for item in value:\n        _string(item, field)\n    return value\n\n\ndef _number(value: Any, field: str) -> int | float:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise ValueError(f\"{field} must be a number\")\n    if isinstance(value, float) and not math.isfinite(value):\n        raise ValueError(f\"{field} must be finite\")\n    return value\n\n\ndef _age(birth_date: date, on: date) -> int:\n    return on.year - birth_date.year - (\n        (on.month, on.day) < (birth_date.month, birth_date.day)\n    )\n\n\ndef evaluate_subject(\n    subject: Mapping[str, Any], protocol: Mapping[str, Any], on: date\n) -> dict[str, Any]:\n    \"\"\"Evaluate one fictional subject against a synthetic protocol.\n\n    The most recent consent signed on or before ``on`` is selected, including\n    when that consent is retired or has the wrong version. All returned reason\n    codes follow the protocol-defined ordering.\n    \"\"\"\n\n    subject = _mapping(subject, \"subject\")\n    protocol = _mapping(protocol, \"protocol\")\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n\n    birth_date = _iso_date(_value(subject, \"birth_date\", \"subject\"), \"subject.birth_date\")\n    consents = _value(subject, \"consents\", \"subject\")\n    subject_labs = _mapping(_value(subject, \"labs\", \"subject\"), \"subject.labs\")\n    flags = set(\n        _string_list(_value(subject, \"flags\", \"subject\"), \"subject.flags\")\n    )\n\n    min_age = _value(protocol, \"min_age\", \"protocol\")\n    max_age = _value(protocol, \"max_age\", \"protocol\")\n    for value, field in ((min_age, \"protocol.min_age\"), (max_age, \"protocol.max_age\")):\n        if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n            raise ValueError(f\"{field} must be a nonnegative integer\")\n",
+   "# trialops\n\nA standard-library Python package for synthetic clinical-trial operations. All subjects, events, and identifiers in tests are fictional. The rules are benchmark fixtures, not medical, legal, or regulatory guidance.\n\nJobs add eligibility evaluation, privacy-preserving export, audit chaining, timezone-safe scheduling, safety follow-up triage, and data-reuse governance. Hidden tests exercise boundary conditions and existing-suite compatibility.\n"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 5.44,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a1eb86f15a475d3b89212ecc7d4b9d6d",
+    "name": "read_file",
+    "arguments": "{\"path\":\"pyproject.toml\"}"
+   },
+   {
+    "id": "call_abd6fb9f50015aec994dd8783b2c54a1",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/audit.py\"}"
+   },
+   {
+    "id": "call_919400b4e1885043b00bc4165215d180",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/governance.py\"}"
+   },
+   {
+    "id": "call_bb5da5d2f6725fc0ab0c9e61053f11f9",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/privacy.py\"}"
+   },
+   {
+    "id": "call_ce009954892358f399f856159f7ec494",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/safety.py\"}"
+   },
+   {
+    "id": "call_b2496ccb215e5a12ae02ad5a6137dde1",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/__init__.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 6033,
+   "output": 271,
+   "reasoning": 154,
+   "cache_read": 6029,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n",
+   "\"\"\"A small tamper-evident chain for synthetic operational events.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\nfrom typing import Any\n\nGENESIS_HASH = \"0\" * 64\n\n_HASH_PATTERN = re.compile(r\"[0-9a-f]{64}\\Z\")\n_TIMESTAMP_PATTERN = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T\"\n    r\"([0-9]{2}):([0-9]{2}):([0-9]{2})Z\\Z\"\n)\n_REQUIRED_FIELDS = frozenset(\n    {\"sequence\", \"event_id\", \"actor\", \"action\", \"at\", \"payload\", \"previous_hash\"}\n)\n\n\ndef _canonical(value: Any) -> str:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef _valid_hash(value: Any) -> bool:\n    return isinstance(value, str) and _HASH_PATTERN.fullmatch(value) is not None\n\n\ndef _parse_timestamp(value: Any) -> datetime | None:\n    if not isinstance(value, str):\n        return None\n    match = _TIMESTAMP_PATTERN.fullmatch(value)\n    if match is None:\n        return None\n    try:\n        year, month, day, hour, minute, second = (\n            int(part) for part in match.groups()\n        )\n        return datetime(\n            year, month, day, hour, minute, second, tzinfo=timezone.utc\n        )\n    except (ValueError, OverflowError):\n        return None\n\n\ndef _utc_timestamp(value: Any) -> str:\n    if not isinstance(value, datetime):\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    try:\n        offset = value.utcoffset()\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at must be a timezone-aware datetime\") from None\n    if value.tzinfo is None or offset is None:\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    if value.microsecond:\n        raise ValueError(\"at must not contain microseconds\")\n    try:\n        normalized = value.astimezone(timezone.utc)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at cannot be normalized to UTC\") from None\n    return normalized.isoformat(timespec=\"seconds\").replace(\"+00:00\", \"Z\")\n\n\ndef _nonempty_string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\nclass AuditChain:\n    \"\"\"Maintain an append-only sequence whose record hashes are linkable.\"\"\"\n\n    def __init__(self) -> None:\n        self.previous_hash = GENESIS_HASH\n        self.records: list[dict[str, Any]] = []\n        self._event_ids: set[str] = set()\n\n\n    def head(self) -> str:\n        \"\"\"Return the current trusted head, or the genesis hash when empty.\"\"\"\n\n        return self.previous_hash\n\n    def append(\n        self,\n        *,\n        event_id: str,\n        actor: str,\n        action: str,\n        at: datetime,\n        payload: dict[str, Any],\n    ) -> dict[str, Any]:\n        \"\"\"Append and return one canonical, hashed audit record.\"\"\"\n\n        event_id = _nonempty_string(event_id, \"event_id\")\n        actor = _nonemp",
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,",
+   "\"\"\"Purpose-scoped, pseudonymized exports of fictional subject records.\"\"\"\n\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime\nfrom typing import Any\nimport hashlib\nimport hmac\nimport json\nimport re\n\n\n_ID_PATTERN = re.compile(r\"[A-Za-z0-9_-]+\\Z\")\n\n\ndef _field(record: Mapping[str, Any], name: str) -> Any:\n    try:\n        return record[name]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {name}\") from None\n\n\ndef _date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _text(value: Any, field: str, *, nonempty: bool = False) -> str:\n    if not isinstance(value, str) or (nonempty and not value):\n        qualifier = \"a non-empty\" if nonempty else \"a\"\n        raise ValueError(f\"{field} must be {qualifier} string\")\n    return value\n\n\ndef export_subjects(\n    subjects: Iterable[Mapping[str, Any]], *, purpose: str, secret: str, on: date\n) -> dict[str, Any]:\n    \"\"\"Export only active, unpurged records without direct identifiers.\"\"\"\n\n    purpose = _text(purpose, \"purpose\", nonempty=True)\n    secret = _text(secret, \"secret\", nonempty=True)\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n    if isinstance(subjects, (str, bytes, Mapping)) or not isinstance(\n        subjects, Iterable\n    ):\n        raise ValueError(\"subjects must be an iterable of records\")\n\n    try:\n        secret_bytes = secret.encode(\"utf-8\")\n        purpose.encode(\"utf-8\")\n    except UnicodeError:\n        raise ValueError(\"purpose and secret must contain valid Unicode\") from None\n\n    rows: list[dict[str, Any]] = []\n    seen_ids: set[str] = set()\n\n    for subject in subjects:\n        if not isinstance(subject, Mapping):\n            raise ValueError(\"each subject must be a mapping\")\n\n        subject_id = _text(_field(subject, \"id\"), \"id\", nonempty=True)\n        if _ID_PATTERN.fullmatch(subject_id) is None:\n            raise ValueError(\"id must match [A-Za-z0-9_-]+\")\n        if subject_id in seen_ids:\n            raise ValueError(\"DUPLICATE_SUBJECT_ID\")\n        seen_ids.add(subject_id)\n\n        _text(_field(subject, \"name\"), \"name\")\n        birth_date = _date(_field(subject, \"birth_date\"), \"birth_date\")\n        _text(_field(subject, \"email\"), \"email\")\n        country = _text(_field(subject, \"country\"), \"country\")\n\n        visits_value = _field(subject, \"visits\")\n        if not isinstance(visits_value, list):\n            raise ValueError(\"visits must be a list\")\n        visits = sorted(\n            (_date(value, \"visits\") for value in visits_value),\n            key=lambda value: value,\n        )\n\n        consents_value = _field(subject, \"consents\")\n        if not isinstance(consents_value, list):\n            raise ValueError",
+   "\"\"\"Deterministic follow-up triage for fictional safety-event records.\"\"\"\n\nfrom __future__ import annotations\n\nfrom collections.abc import Iterable, Mapping\nfrom dataclasses import dataclass\nfrom datetime import datetime, timedelta, timezone\n\n_SERIOUSNESS_RANK = {\n    \"other\": 0,\n    \"hospitalization\": 1,\n    \"life_threatening\": 2,\n    \"fatal\": 3,\n}\n_REPORTING_DAYS = {\n    \"fatal\": 7,\n    \"life_threatening\": 7,\n    \"hospitalization\": 15,\n    \"other\": 30,\n}\n\n\n@dataclass(frozen=True)\nclass _Event:\n    event_id: str\n    subject_pseudonym: str\n    event_code: str\n    onset: datetime\n    seriousness: str\n    source: str\n    follow_up_of: str | None\n    uncertain: bool\n\n\ndef _required_text(value: object, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"INVALID_{field.upper()}\")\n    return value\n\n\ndef _aware_utc(value: object, error_code: str) -> datetime:\n    if not isinstance(value, datetime):\n        raise ValueError(error_code)\n    try:\n        if value.tzinfo is None or value.utcoffset() is None:\n            raise ValueError(error_code)\n        return value.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _parse_onset(value: object) -> datetime:\n    if not isinstance(value, str):\n        raise ValueError(\"INVALID_ONSET\")\n    text = value[:-1] + \"+00:00\" if value.endswith(\"Z\") else value\n    try:\n        parsed = datetime.fromisoformat(text)\n    except ValueError as exc:\n        raise ValueError(\"INVALID_ONSET\") from exc\n    return _aware_utc(parsed, \"INVALID_ONSET\")\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.astimezone(timezone.utc).isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef triage_events(events: Iterable[Mapping[str, object]], *, now: datetime) -> list[dict[str, object]]:\n    \"\"\"Merge follow-up chains and derive reporting deadlines, not diagnoses.\"\"\"\n    now_utc = _aware_utc(now, \"INVALID_NOW\")\n    by_id: dict[str, _Event] = {}\n\n    try:\n        iterator = iter(events)\n    except TypeError as exc:\n        raise TypeError(\"events must be iterable\") from exc\n\n    for raw in iterator:\n        if not isinstance(raw, Mapping):\n            raise ValueError(\"INVALID_EVENT\")\n        event_id = _required_text(raw.get(\"event_id\"), \"event_id\")\n        if event_id in by_id:\n            raise ValueError(\"DUPLICATE_EVENT_ID\")\n\n        seriousness = raw.get(\"seriousness\")\n        if not isinstance(seriousness, str) or seriousness not in _SERIOUSNESS_RANK:\n            raise ValueError(\"INVALID_SERIOUSNESS\")\n        uncertain = raw.get(\"uncertain\", False)\n        if not isinstance(uncertain, bool):\n            raise ValueError(\"INVALID_UNCERTAIN\")\n\n        parent = raw.get(\"follow_up_of\")\n        if parent is not None:\n            parent = _required_text(parent, \"follow_up_of\")\n\n        by_id[event_id] = _Event(\n            event_id=event_id,\n            subject_pseudonym=_required_text(\n                raw.get(\"subject_pse",
+   "\"\"\"Synthetic trial-operations helpers used by the Bedrock coding benchmark.\"\"\"\n"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 10.24,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d41a10000a97547e8250ad003b7e9066",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   },
+   {
+    "id": "call_7fd92b54a9c65ff88864d0a7d320c661",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k INELIGIBLE\"}"
+   }
+  ],
+  "usage": {
+   "input": 13035,
+   "output": 1350,
+   "reasoning": 1312,
+   "cache_read": 6029,
+   "cache_write": 7002
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n",
+   "exit code 5\n\n"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 20.15,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_e8ebd21fbe8a5ce9a604d60a17bd2516",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_eligibility.py\"}"
+   },
+   {
+    "id": "call_b8d31b58fc70534d964698f99ff4ea49",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_smoke.py\"}"
+   },
+   {
+    "id": "call_2f6ad89a044a5a43bad2ec3480fa264c",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_audit.py\",\"limit\":60}"
+   }
+  ],
+  "usage": {
+   "input": 13109,
+   "output": 3280,
+   "reasoning": 3212,
+   "cache_read": 13031,
+   "cache_write": 74
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "from datetime import date\n\nimport pytest\n\nfrom trialops.eligibility import evaluate_subject\n\n\ndef make_protocol():\n    return {\n        \"min_age\": 18,\n        \"max_age\": 30,\n        \"required_consent_version\": \"v2\",\n        \"consent_valid_from\": \"2024-01-01\",\n        \"labs\": {\"A\": [1, 3], \"Z\": [10, 20]},\n        \"exclusions\": [\"DO_NOT_ENROLL\", \"PRIOR\"],\n    }\n\n\ndef make_subject():\n    return {\n        \"birth_date\": \"2000-06-15\",\n        \"consents\": [{\"version\": \"v2\", \"signed_on\": \"2024-06-15\"}],\n        \"labs\": {\"A\": 2, \"Z\": 15},\n        \"flags\": [],\n    }\n\n\ndef test_same_day_consent_and_inclusive_age_and_lab_boundaries():\n    protocol = make_protocol()\n    protocol[\"min_age\"] = protocol[\"max_age\"] = 24\n    subject = make_subject()\n    subject[\"labs\"] = {\"A\": 1, \"Z\": 20}\n\n    assert evaluate_subject(subject, protocol, date(2024, 6, 15)) == {\n        \"eligible\": True,\n        \"reasons\": [],\n        \"consent_version\": \"v2\",\n    }\n\n\ndef test_reason_order_and_retired_wrong_consent_version():\n    protocol = make_protocol()\n    subject = make_subject()\n    subject.update(\n        birth_date=\"1970-01-01\",\n        consents=[{\"version\": \"v1\", \"signed_on\": \"2023-12-31\"}],\n        flags=[\"PRIOR\", \"DO_NOT_ENROLL\"],\n        labs={\"Z\": 21, \"A\": 0},\n    )\n\n    result = evaluate_subject(subject, protocol, date(2024, 6, 15))\n\n    assert result == {\n        \"eligible\": False,\n        \"reasons\": [\n            \"CONSENT_MISSING\",\n            \"CONSENT_VERSION\",\n            \"AGE_ABOVE_MAX\",\n            \"EXCLUSION_DO_NOT_ENROLL\",\n            \"EXCLUSION_PRIOR\",\n            \"LAB_A_LOW\",\n            \"LAB_Z_HIGH\",\n        ],\n        \"consent_version\": \"v1\",\n    }\n\n\ndef test_leap_day_birthday_is_computed_on_the_evaluation_date():\n    protocol = make_protocol()\n    protocol.update(min_age=24, max_age=24, labs={}, exclusions=[])\n    subject = make_subject()\n    subject.update(\n        birth_date=\"2000-02-29\",\n        consents=[{\"version\": \"v2\", \"signed_on\": \"2024-01-01\"}],\n        labs={},\n    )\n\n    before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))\n    on_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))\n\n    assert before_birthday[\"reasons\"] == [\"AGE_BELOW_MIN\"]\n    assert on_birthday[\"eligible\"] is True\n\n\ndef test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():\n    subject = make_subject()\n    subject[\"consents\"] = [\n        {\"version\": \"v9\", \"signed_on\": \"2025-01-01\"},\n        {\"version\": \"v1\", \"signed_on\": \"2024-02-01\"},\n        {\"version\": \"v2\", \"signed_on\": \"2024-01-01\"},\n    ]\n\n    result = evaluate_subject(subject, make_protocol(), date(2024, 6, 15))\n\n    assert result[\"consent_version\"] == \"v1\"\n    assert result[\"reasons\"] == [\"CONSENT_VERSION\"]\n\n\ndef test_malformed_required_fields_raise_field_naming_value_errors():\n    subject = make_subject()\n    subject[\"birth_date\"] = \"not-a-date\"\n    with pytest.raises(ValueError, match=\"birth_date\"):\n        evaluate_subject(subject, make_protocol(), date(2024, 6, ",
+   "def test_trialops_package_imports():\n    import trialops\n    assert trialops.__doc__\n",
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\nimport hashlib\nimport json\n\nimport pytest\n\nfrom trialops.audit import AuditChain, GENESIS_HASH\n\n\nAT = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)\n\n\ndef append_event(chain, event_id=\"event-1\", at=AT, payload=None):\n    return chain.append(\n        event_id=event_id,\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=at,\n        payload={\"value\": 1} if payload is None else payload,\n    )\n\n\ndef rehash(record):\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    canonical = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    record[\"hash\"] = hashlib.sha256(canonical.encode(\"utf-8\")).hexdigest()\n    return record\n\n\ndef test_genesis_utc_normalization_and_canonical_payload_order():\n    chain = AuditChain()\n    assert chain.head() == GENESIS_HASH\n    offset_time = datetime(\n        2024, 6, 15, 14, 30, tzinfo=timezone(timedelta(hours=2))\n    )\n    record = chain.append(\n        event_id=\"event-1\",\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=offset_time,\n        payload={\"z\": 1, \"a\": {\"β\": 2, \"b\": 3}},\n    )\n\n    assert record[\"sequence\"] == 1\n    assert record[\"at\"] == \"2024-06-15T12:30:00Z\"\n    assert record[\"previous_hash\"] == GENESIS_HASH\n    assert chain.previous_hash == record[\"hash\"]\n    assert chain.head() == record[\"hash\"]\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    expected = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    assert record[\"hash\"] == hashlib.sha256(expected.encode(\"utf-8\")).hexdigest()\n    assert chain.verify(chain.records) == []\n\n\ndef test_payload_insertion_order_does_not_change_hash():\n    first = AuditChain()\n    second = AuditChain()\n    left = append_event(first, payload={\"a\": 1, \"b\": 2})\n    right = append_event(second, payload={\"b\": 2, \"a\": 1})\n\n    assert left[\"hash\"] == right[\"hash\"]\n\n\ndef test_tampering_and_sequence_gaps_are_detected():\n    chain = AuditChain()\n    append_event(chain)\n    append_event(chain, \"event-2\", AT + timedelta(seconds=1))\n\n    tampered = deepcopy(chain.records)\n    tampered[0][\"payload\"][\"value\"] = 99\n    assert \"BAD_HASH\" in chain.verify(tampered)\n\n    gapped = deepcopy(chain.records)\n    gapped[1][\"sequence\"] = 3\n    errors = chain.verify(gapped)\n    assert \"BAD_SEQUENCE\" in errors\n    assert \"BAD_HASH\" in errors\n\n\ndef test_replay_is_not_a_valid_extension():\n    chain = AuditChain()\n    record = append_event(chain)\n\n    errors = chain.verify([record, deepcopy(record)])\n\n    assert errors == [\n        \"BAD_PREVIOUS_HASH\",\n        \"BAD_SEQUENCE\",\n        \"DUPLICATE_EVENT_ID\",\n        \"NON_INCREASING_TIMESTAMP\",\n    ]\n\n\ndef test_append_validation_and_independent_chains():\n    first = AuditChain()\n    second = AuditChain()\n    ap"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 23.33,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a8b039e954955df49332f0bace68c4ba",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q tests/test_scheduling.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 15882,
+   "output": 643,
+   "reasoning": 620,
+   "cache_read": 13105,
+   "cache_write": 2773
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.............                                                            [100%]\n"
+  ]
+ },
+ {
+  "call": 7,
+  "t": 29.44,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d84d00bd342d52d89bba78cb32c40723",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k 'book_subject or INELIGIBLE'\"}"
+   }
+  ],
+  "usage": {
+   "input": 15930,
+   "output": 1320,
+   "reasoning": 1292,
+   "cache_read": 15878,
+   "cache_write": 48
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 4\n\nERROR: file or directory not found: or\n\n"
+  ]
+ },
+ {
+  "call": 8,
+  "t": 31.13,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_0aaf566b60935ae78a9259c263c2c806",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k INELIGIBLE tests\"}"
+   },
+   {
+    "id": "call_969efdf5363f5e82bd32e76ade652a1a",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"offset\":1,\"limit\":20}"
+   }
+  ],
+  "usage": {
+   "input": 15984,
+   "output": 92,
+   "reasoning": 40,
+   "cache_read": 15926,
+   "cache_write": 54
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 5\n\n",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 9,
+  "t": 36.6,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_3808060646505cf0846468f51b2e449f",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k book_subject\"}"
+   },
+   {
+    "id": "call_0db07b177ce45607b6c544a555dacc1d",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_governance.py\",\"limit\":40}"
+   },
+   {
+    "id": "call_456f61cd7d275ba68bf5c21296de4d6b",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"limit\":40}"
+   }
+  ],
+  "usage": {
+   "input": 17522,
+   "output": 1459,
+   "reasoning": 1386,
+   "cache_read": 15980,
+   "cache_write": 1538
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 5\n\n",
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\n\nimport pytest\n\nfrom trialops.governance import apply_reuse_action\n\n\nNOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)\n\n\ndef request(status=\"draft\", **changes):\n    purpose = changes.get(\"purpose\", \"synthetic methods research\")\n    value = {\n        \"id\": \"reuse-001\",\n        \"requester\": \"alice\",\n        \"reviewer\": \"bob\",\n        \"purpose\": purpose,\n        \"status\": status,\n        \"retention_until\": \"2025-06-30\",\n        \"privacy_plan\": {\n            \"algorithm\": \"hmac-sha256\",\n            \"domain\": purpose,\n            \"fields\": [\"pseudonym\", \"country\", \"birth_year\", \"visits\"],\n        },\n        \"metadata\": {\n            \"representative\": True,\n            \"complete\": True,\n            \"quality_score\": 0.95,\n        },\n        \"history\": [],\n    }\n    value.update(changes)\n    return value\n\n\ndef successful_executor(approved_request):\n    return {\"receipt\": \"synthetic-execution-001\"}\n\n\ndef test_full_workflow_normalizes_history_and_deep_copies():\n    original = request(history=[{\"action\": \"imported\", \"nested\": {\"value\": 1}}])\n    snapshot = deepcopy(original)\n    executor_calls = []\n\n    def executor(approved_request):\n        executor_calls.append(approved_request)\n        approved_request[\"metadata\"][\"quality_score\"] = 0\n        return {\"rows\": 3}\n\n    submitted = apply_reuse_action(original, \"submit\", \"alice\", NOW)\n    assert original == snapshot\n    assert submitted is not original\n    assert submitted[\"metadata\"] is not original[\"metadata\"]\n    assert submitted[\"history\"][0] is not original[\"history\"][0]\n    assert submitted[\"history\"][-1] == {\n        \"action\": \"submit\",\n        \"actor\": \"alice\",\n        \"at\": \"2025-01-01T12:00:00Z\",\n    }\n\n    approved = apply_reuse_action(submitted, \"approve\", \"bob\", NOW + timedelta(days=1))\n    assert approved[\"approval_expires_on\"] == \"2025-02-01\"\n    executed = apply_reuse_action(\n        approved, \"execute\", \"alice\", NOW + timedelta(days=2), executor\n    )\n    assert executed[\"status\"] == \"executed\"\n    assert executed[\"execution_result\"] == {\"rows\": 3}\n    assert len(executor_calls) == 1\n    assert executor_calls[0][\"status\"] == \"approved\"\n    assert approved[\"status\"] == \"approved\"\n    assert approved[\"metadata\"][\"quality_score\"] == 0.95\n    assert \"execution_result\" not in approved\n    assert [entry[\"action\"] for entry in executed[\"history\"][-3:]] == [\n        \"submit\",\n        \"approve\",\n        \"execute\",\n    ]\n    assert [entry[\"at\"] for entry in executed[\"history\"][-3:]] == [\n        \"2025-01-01T12:00:00Z\",\n        \"2025-01-02T12:00:00Z\",\n        \"2025-01-03T12:00:00Z\",\n    ]\n\n\n@pytest.mark.parametrize(\n    (\"status\", \"action\", \"actor\"),\n    [\n        (\"draft\", \"submit\", \"bob\"),\n        (\"submitted\", \"approve\", \"alice\"),\n        (\"submitted\", \"reject\", \"alice\"),\n        (\"approved\", \"execute\", \"bob\"),\n    ],\n)\ndef test_invalid_roles_raise_permission_error(status, action, actor):\n    candidate = request(status,",
+   "from copy import deepcopy\nfrom datetime import datetime, timezone\n\nimport pytest\n\nfrom trialops.safety import triage_events\n\n\ndef event(event_id, **changes):\n    value = {\n        \"event_id\": event_id,\n        \"subject_pseudonym\": \"subject-001\",\n        \"event_code\": \"SYNTH-01\",\n        \"onset\": \"2024-01-10T10:00:00+02:00\",\n        \"seriousness\": \"other\",\n        \"source\": \"site-b\",\n    }\n    value.update(changes)\n    return value\n\n\ndef test_chained_followups_merge_offsets_sources_and_seriousness():\n    events = [\n        event(\n            \"E2\",\n            follow_up_of=\"E1\",\n            onset=\"2024-01-09T23:30:00-05:00\",\n            seriousness=\"hospitalization\",\n            source=\"site-a\",\n            uncertain=True,\n        ),\n        event(\"E3\", follow_up_of=\"E2\", onset=\"2024-01-11T00:00:00Z\", seriousness=\"fatal\"),\n        event(\"E1\"),\n    ]\n    original = deepcopy(events)\n    deadline = datetime(2024, 1, 17, 4, 30, tzinfo=timezone.utc)\n\n    assert triage_events(events, now=deadline) == [\n        {\n            \"case_id\": \"E1\",\n            \"subject_pseudonym\": \"subject-001\",\n            \"event_code\": \"SYNTH-01\",\n            \"onset\": \"2024-01-10T04:30:00Z\",\n            \"seriousness\": \"fatal\",\n            \"report_by\": \"2024-01-17T04:30:00Z\",\n            \"sources\": [\"site-a\", \"site-b\"],\n            \"event_ids\": [\"E1\", \"E2\", \"E3\"],\n            \"uncertain\": True,\n            \"overdue\": False,\n        }\n    ]\n    assert events == original\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\"overdue\"]\n\n\ndef test_cases_sort_by_onset_then_case_id():\n    events = [\n        event(\"B\", onset=\"2024-02-01T00:00:00Z\"),\n        event(\"C\", onset=\"2024-01-31T23:00:00Z\"),\n        event(\"A\", onset=\"2024-02-01T00:00:00Z\"),\n    ]\n\n    cases = triage_events(events, now=datetime(2024, 2, 1, tzinfo=timezone.utc))\n    assert [case[\"case_id\"] for case in cases] == [\"C\", \"A\", \"B\"]\n\n\ndef test_duplicate_ids_and_missing_roots_are_rejected():\n    with pytest.raises(ValueError, match=\"DUPLICATE_EVENT_ID\"):\n        triage_events(\n            [event(\"E1\"), event(\"E1\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MISSING_ROOT\"):\n        triage_events(\n            [event(\"E2\", follow_up_of=\"absent\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_cycles_and_mixed_case_fields_are_rejected():\n    with pytest.raises(ValueError, match=\"FOLLOW_UP_CYCLE\"):\n        triage_events(\n            [event(\"A\", follow_up_of=\"B\"), event(\"B\", follow_up_of=\"A\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MIXED_CASE\"):\n        triage_events(\n            [event(\"A\"), event(\"B\", follow_up_of=\"A\", event_code=\"OTHER\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_naive_now_and_onset_are_rejected():\n    with pytest.raises(ValueError, match=\"INVALID_NOW\"):\n        triage_events(["
+  ]
+ },
+ {
+  "call": 10,
+  "t": 38.98,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_16577e5a4bc15fd59ce9471effdfe240",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"offset\":100,\"limit\":90}"
+   }
+  ],
+  "usage": {
+   "input": 20759,
+   "output": 64,
+   "reasoning": 33,
+   "cache_read": 17518,
+   "cache_write": 3237
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 11,
+  "t": 60.46,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a59dd36f28a45e5489f18bc72ffb8664",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k 'INELIGIBLE or book'\"}"
+   },
+   {
+    "id": "call_905a83fc8edd5d93b22ca0dd83db3a66",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"limit\":20,\"offset\":160}"
+   }
+  ],
+  "usage": {
+   "input": 22266,
+   "output": 8450,
+   "reasoning": 8393,
+   "cache_read": 20755,
+   "cache_write": 1507
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 4\n\nERROR: file or directory not found: or\n\n",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 12,
+  "t": 102.9,
+  "content": "",
+  "tool_calls": [],
+  "usage": {
+   "input": 23819,
+   "output": 16384,
+   "reasoning": 16384,
+   "cache_read": 22262,
+   "cache_write": 1553
+  },
+  "finish_reason": "length"
+ },
+ {
+  "call": 13,
+  "t": 109.33,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b5f708c20fe158c5a2d49761797b4914",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k scheduling\"}"
+   },
+   {
+    "id": "call_3ae8c9be780851c2b8c30f6046d5cbed",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"limit\":100,\"offset\":100}"
+   }
+  ],
+  "usage": {
+   "input": 23844,
+   "output": 2150,
+   "reasoning": 2099,
+   "cache_read": 23815,
+   "cache_write": 25
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.............                                                            [100%]\n",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 14,
+  "t": 156.54,
+  "content": "",
+  "tool_calls": [],
+  "usage": {
+   "input": 25390,
+   "output": 16384,
+   "reasoning": 16384,
+   "cache_read": 23840,
+   "cache_write": 1546
+  },
+  "finish_reason": "length"
+ },
+ {
+  "call": 15,
+  "t": 164.19,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_75dac563c11e59e89e6f0ec4d6de5ff8",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q tests/test_scheduling.py tests/test_eligibility.py\"}"
+   },
+   {
+    "id": "call_93d9caac811c54f498d371bf99c27ca0",
+    "name": "list_files",
+    "arguments": "{\"path\":\".\"}"
+   }
+  ],
+  "usage": {
+   "input": 25415,
+   "output": 2032,
+   "reasoning": 1987,
+   "cache_read": 25386,
+   "cache_write": 25
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..................                                                       [100%]\n",
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 16,
+  "t": 181.14,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_07b9d49dee6e52d9b4f0faaf4b1cc70e",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k book_subject_visits\"}"
+   },
+   {
+    "id": "call_61be24f9a40e59779661d08a23c3e531",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"limit\":20,\"offset\":1}"
+   }
+  ],
+  "usage": {
+   "input": 25608,
+   "output": 5831,
+   "reasoning": 5779,
+   "cache_read": 25411,
+   "cache_write": 193
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 5\n\n",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 17,
+  "t": 185.91,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_e0cb0cda0bd15f87afae1509227e83d1",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   },
+   {
+    "id": "call_156fe50a99365feebd397452f2fb7315",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/governance.py\",\"limit\":30}"
+   },
+   {
+    "id": "call_7d631fbac3255e7eb5796dc51190cc72",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/privacy.py\",\"limit\":30}"
+   }
+  ],
+  "usage": {
+   "input": 27146,
+   "output": 1217,
+   "reasoning": 1151,
+   "cache_read": 25604,
+   "cache_write": 1538
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n",
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,",
+   "\"\"\"Purpose-scoped, pseudonymized exports of fictional subject records.\"\"\"\n\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime\nfrom typing import Any\nimport hashlib\nimport hmac\nimport json\nimport re\n\n\n_ID_PATTERN = re.compile(r\"[A-Za-z0-9_-]+\\Z\")\n\n\ndef _field(record: Mapping[str, Any], name: str) -> Any:\n    try:\n        return record[name]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {name}\") from None\n\n\ndef _date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _text(value: Any, field: str, *, nonempty: bool = False) -> str:\n    if not isinstance(value, str) or (nonempty and not value):\n        qualifier = \"a non-empty\" if nonempty else \"a\"\n        raise ValueError(f\"{field} must be {qualifier} string\")\n    return value\n\n\ndef export_subjects(\n    subjects: Iterable[Mapping[str, Any]], *, purpose: str, secret: str, on: date\n) -> dict[str, Any]:\n    \"\"\"Export only active, unpurged records without direct identifiers.\"\"\"\n\n    purpose = _text(purpose, \"purpose\", nonempty=True)\n    secret = _text(secret, \"secret\", nonempty=True)\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n    if isinstance(subjects, (str, bytes, Mapping)) or not isinstance(\n        subjects, Iterable\n    ):\n        raise ValueError(\"subjects must be an iterable of records\")\n\n    try:\n        secret_bytes = secret.encode(\"utf-8\")\n        purpose.encode(\"utf-8\")\n    except UnicodeError:\n        raise ValueError(\"purpose and secret must contain valid Unicode\") from None\n\n    rows: list[dict[str, Any]] = []\n    seen_ids: set[str] = set()\n\n    for subject in subjects:\n        if not isinstance(subject, Mapping):\n            raise ValueError(\"each subject must be a mapping\")\n\n        subject_id = _text(_field(subject, \"id\"), \"id\", nonempty=True)\n        if _ID_PATTERN.fullmatch(subject_id) is None:\n            raise ValueError(\"id must match [A-Za-z0-9_-]+\")\n        if subject_id in seen_ids:\n            raise ValueError(\"DUPLICATE_SUBJECT_ID\")\n        seen_ids.add(subject_id)\n\n        _text(_field(subject, \"name\"), \"name\")\n        birth_date = _date(_field(subject, \"birth_date\"), \"birth_date\")\n        _text(_field(subject, \"email\"), \"email\")\n        country = _text(_field(subject, \"country\"), \"country\")\n\n        visits_value = _field(subject, \"visits\")\n        if not isinstance(visits_value, list):\n            raise ValueError(\"visits must be a list\")\n        visits = sorted(\n            (_date(value, \"visits\") for value in visits_value),\n            key=lambda value: value,\n        )\n\n        consents_value = _field(subject, \"consents\")\n        if not isinstance(consents_value, list):\n            raise ValueError"
+  ]
+ },
+ {
+  "call": 18,
+  "t": 192.4,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_eb3d0517f8b4563d822b5588b4d39dc7",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k ineligible tests/test_scheduling.py\"}"
+   },
+   {
+    "id": "call_a03f0dc00f1c5edcbe8fb8aaf0334cc8",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/eligibility.py\",\"limit\":30,\"offset\":130}"
+   }
+  ],
+  "usage": {
+   "input": 30188,
+   "output": 1322,
+   "reasoning": 1265,
+   "cache_read": 27142,
+   "cache_write": 3042
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 5\n\n",
+   "\"\"\"Deterministic eligibility checks for synthetic screening data.\"\"\"\n\nfrom datetime import date, datetime\nimport math\nfrom collections.abc import Mapping\nfrom typing import Any\n\n\ndef _value(mapping: Mapping[str, Any], key: str, prefix: str) -> Any:\n    try:\n        return mapping[key]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {prefix}.{key}\") from None\n\n\ndef _mapping(value: Any, field: str) -> Mapping[str, Any]:\n    if not isinstance(value, Mapping):\n        raise ValueError(f\"{field} must be a mapping\")\n    return value\n\n\ndef _iso_date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value:\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\ndef _string_list(value: Any, field: str) -> list[str]:\n    if not isinstance(value, list):\n        raise ValueError(f\"{field} must be a list\")\n    for item in value:\n        _string(item, field)\n    return value\n\n\ndef _number(value: Any, field: str) -> int | float:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise ValueError(f\"{field} must be a number\")\n    if isinstance(value, float) and not math.isfinite(value):\n        raise ValueError(f\"{field} must be finite\")\n    return value\n\n\ndef _age(birth_date: date, on: date) -> int:\n    return on.year - birth_date.year - (\n        (on.month, on.day) < (birth_date.month, birth_date.day)\n    )\n\n\ndef evaluate_subject(\n    subject: Mapping[str, Any], protocol: Mapping[str, Any], on: date\n) -> dict[str, Any]:\n    \"\"\"Evaluate one fictional subject against a synthetic protocol.\n\n    The most recent consent signed on or before ``on`` is selected, including\n    when that consent is retired or has the wrong version. All returned reason\n    codes follow the protocol-defined ordering.\n    \"\"\"\n\n    subject = _mapping(subject, \"subject\")\n    protocol = _mapping(protocol, \"protocol\")\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n\n    birth_date = _iso_date(_value(subject, \"birth_date\", \"subject\"), \"subject.birth_date\")\n    consents = _value(subject, \"consents\", \"subject\")\n    subject_labs = _mapping(_value(subject, \"labs\", \"subject\"), \"subject.labs\")\n    flags = set(\n        _string_list(_value(subject, \"flags\", \"subject\"), \"subject.flags\")\n    )\n\n    min_age = _value(protocol, \"min_age\", \"protocol\")\n    max_age = _value(protocol, \"max_age\", \"protocol\")\n    for value, field in ((min_age, \"protocol.min_age\"), (max_age, \"protocol.max_age\")):\n        if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n            raise ValueError(f\"{field} must be a nonnegative integer\")\n"
+  ]
+ },
+ {
+  "call": 19,
+  "t": 198.86,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_fcd63eef596d5e10a7b007a43fc82b24",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k 'INELIGIBLE' tests/test_eligibility.py\"}"
+   },
+   {
+    "id": "call_183f381f62b85fd18fd15e77554431a6",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"limit\":40,\"offset\":140}"
+   }
+  ],
+  "usage": {
+   "input": 32011,
+   "output": 1947,
+   "reasoning": 1885,
+   "cache_read": 30184,
+   "cache_write": 1823
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 4\n\nERROR: Wrong expression passed to '-k': 'INELIGIBLE': at column 1: expected not OR left parenthesis OR identifier; got string literal\n\n",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 20,
+  "t": 238.81,
+  "content": "",
+  "tool_calls": [],
+  "usage": {
+   "input": 33591,
+   "output": 16384,
+   "reasoning": 16384,
+   "cache_read": 32007,
+   "cache_write": 1580
+  },
+  "finish_reason": "length"
+ },
+ {
+  "call": 21,
+  "t": 242.69,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_63d8d4b68c365e938868e8ae54e4c898",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"limit\":220}"
+   }
+  ],
+  "usage": {
+   "input": 33616,
+   "output": 731,
+   "reasoning": 705,
+   "cache_read": 33587,
+   "cache_write": 25
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 22,
+  "t": 249.54,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_47826d924a005093894a38f04bcbe66b",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k INELIGIBLE\"}"
+   },
+   {
+    "id": "call_aa563e5d75085dba930ac74c9f3ee9ae",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/__init__.py\"}"
+   },
+   {
+    "id": "call_7931d63388e0556b9e4475f5786f2994",
+    "name": "read_file",
+    "arguments": "{\"path\":\"pyproject.toml\"}"
+   }
+  ],
+  "usage": {
+   "input": 35118,
+   "output": 2199,
+   "reasoning": 2140,
+   "cache_read": 33612,
+   "cache_write": 1502
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 5\n\n",
+   "\"\"\"Synthetic trial-operations helpers used by the Bedrock coding benchmark.\"\"\"\n",
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n"
+  ]
+ },
+ {
+  "call": 23,
+  "t": 274.12,
+  "content": "I've reviewed the existing scheduling implementation and tests. Now I'll add `book_subject_visits` with atomic reservation semantics.",
+  "tool_calls": [
+   {
+    "id": "call_1f1e3634fd8d54de80217e0d3b42b535",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"old_string\":\"from datetime import date, datetime, timedelta, timezone as datetime_timezone\\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\",\"new_string\":\"from datetime import date, datetime, timedelta, timezone as datetime_timezone\\nfrom typing import Any\\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\\n\\nfrom trialops.eligibility import evaluate_subject\"}"
+   }
+  ],
+  "usage": {
+   "input": 35302,
+   "output": 9463,
+   "reasoning": 9334,
+   "cache_read": 35114,
+   "cache_write": 184
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 24,
+  "t": 280.05,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f69ba68a3acf51a4b6820fae36a06ad0",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q -k INELIGIBLE\"}"
+   }
+  ],
+  "usage": {
+   "input": 35449,
+   "output": 1775,
+   "reasoning": 1753,
+   "cache_read": 35298,
+   "cache_write": 147
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 5\n\n"
+  ]
+ },
+ {
+  "call": 25,
+  "t": 283.89,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_8dd151385c4b543a8d86d7f862a0b49a",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\",\"old_string\":\"visits.append(\\n            {\\n                \\\"offset_months\\\": offset,\\n                \\\"local\\\": local.isoformat(timespec=\\\"seconds\\\"),\\n                \\\"utc\\\": utc.isoformat(timespec=\\\"seconds\\\").replace(\\\"+00:00\\\", \\\"Z\\\"),\\n            }\\n        )\\n\\n    return visits\",\"new_string\":\"visits.append(\\n            {\\n                \\\"offset_months\\\": offset,\\n                \\\"local\\\": local.isoformat(timespec=\\\"seconds\\\"),\\n                \\\"utc\\\": utc.isoformat(timespec=\\\"seconds\\\").replace(\\\"+00:00\\\", \\\"Z\\\"),\\n            }\\n        )\\n\\n    return visits\\n\\n\\ndef book_subject_visits(\\n    subject: Mapping[str, Any],\\n    protocol: Mapping[str, Any],\\n    *,\\n    on: date,\\n    first_day: date,\\n    offsets_months: Iterable[int],\\n    hour: int,\\n    minute: int,\\n    timezone: str,\\n    capacity: dict[date, int],\\n    closed_days: Iterable[date] | None = None,\\n) -> list[dict[str, object]]:\\n    \\\"\\\"\\\"Evaluate eligibility then atomically reserve a complete visit plan.\\\"\\\"\\\"\\n    eligibility = evaluate_subject(subject, protocol, on)\\n    if not eligibility[\\\"eligible\\\"]:\\n        raise ValueError(\\\"INELIGIBLE:\\\" + \\\",\\\".join(eligibility[\\\"reasons\\\"]))\\n\\n    if not isinstance(capacity, dict):\\n        raise TypeError(\\\"capacity must be a dict of dates to slots\\\")\\n    for capacity_day, slots in capacity.items():\\n        day = _require_day(capacity_day, \\\"capacity\\\")\\n        if not _plain_integer(slots) or slots < 0:\\n            raise ValueError(\\\"INVALID_CAPACITY\\\")\\n\\n    # Snapshot before validation that may reject a pre-existing invalid entry.\\n    capacity_snapshot = capacity.copy()\\n    try:\\n        visits = plan_visits(\\n            first_day=first_day,\\n            offsets_months=offsets_months,\\n            hour=hour,\\n            minute=minute,\\n            timezone=timezone,\\n            closed_days=closed_days,\\n            capacity=capacity,\\n        )\\n        for visit in visits:\\n            visit_day = date.fromisoformat(str(visit[\\\"local\\\"])[:10])\\n            if visit_day in capacity:\\n                capacity[visit_day] -= 1\\n    except Exception:\\n        capacity.clear()\\n        capacity.update(capacity_snapshot)\\n        raise\\n    return visits\"}"
+   }
+  ],
+  "usage": {
+   "input": 35487,
+   "output": 625,
+   "reasoning": 11,
+   "cache_read": 35445,
+   "cache_write": 38
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 26,
+  "t": 285.76,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_ade7cd1560925b398c669bb161bff196",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   },
+   {
+    "id": "call_4bcdb35ee7eb535a93481b9f54c6971e",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_eligibility.py\",\"limit\":20}"
+   }
+  ],
+  "usage": {
+   "input": 36119,
+   "output": 76,
+   "reasoning": 34,
+   "cache_read": 35483,
+   "cache_write": 632
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n",
+   "from datetime import date\n\nimport pytest\n\nfrom trialops.eligibility import evaluate_subject\n\n\ndef make_protocol():\n    return {\n        \"min_age\": 18,\n        \"max_age\": 30,\n        \"required_consent_version\": \"v2\",\n        \"consent_valid_from\": \"2024-01-01\",\n        \"labs\": {\"A\": [1, 3], \"Z\": [10, 20]},\n        \"exclusions\": [\"DO_NOT_ENROLL\", \"PRIOR\"],\n    }\n\n\ndef make_subject():\n    return {\n        \"birth_date\": \"2000-06-15\",\n        \"consents\": [{\"version\": \"v2\", \"signed_on\": \"2024-06-15\"}],\n        \"labs\": {\"A\": 2, \"Z\": 15},\n        \"flags\": [],\n    }\n\n\ndef test_same_day_consent_and_inclusive_age_and_lab_boundaries():\n    protocol = make_protocol()\n    protocol[\"min_age\"] = protocol[\"max_age\"] = 24\n    subject = make_subject()\n    subject[\"labs\"] = {\"A\": 1, \"Z\": 20}\n\n    assert evaluate_subject(subject, protocol, date(2024, 6, 15)) == {\n        \"eligible\": True,\n        \"reasons\": [],\n        \"consent_version\": \"v2\",\n    }\n\n\ndef test_reason_order_and_retired_wrong_consent_version():\n    protocol = make_protocol()\n    subject = make_subject()\n    subject.update(\n        birth_date=\"1970-01-01\",\n        consents=[{\"version\": \"v1\", \"signed_on\": \"2023-12-31\"}],\n        flags=[\"PRIOR\", \"DO_NOT_ENROLL\"],\n        labs={\"Z\": 21, \"A\": 0},\n    )\n\n    result = evaluate_subject(subject, protocol, date(2024, 6, 15))\n\n    assert result == {\n        \"eligible\": False,\n        \"reasons\": [\n            \"CONSENT_MISSING\",\n            \"CONSENT_VERSION\",\n            \"AGE_ABOVE_MAX\",\n            \"EXCLUSION_DO_NOT_ENROLL\",\n            \"EXCLUSION_PRIOR\",\n            \"LAB_A_LOW\",\n            \"LAB_Z_HIGH\",\n        ],\n        \"consent_version\": \"v1\",\n    }\n\n\ndef test_leap_day_birthday_is_computed_on_the_evaluation_date():\n    protocol = make_protocol()\n    protocol.update(min_age=24, max_age=24, labs={}, exclusions=[])\n    subject = make_subject()\n    subject.update(\n        birth_date=\"2000-02-29\",\n        consents=[{\"version\": \"v2\", \"signed_on\": \"2024-01-01\"}],\n        labs={},\n    )\n\n    before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))\n    on_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))\n\n    assert before_birthday[\"reasons\"] == [\"AGE_BELOW_MIN\"]\n    assert on_birthday[\"eligible\"] is True\n\n\ndef test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():\n    subject = make_subject()\n    subject[\"consents\"] = [\n        {\"version\": \"v9\", \"signed_on\": \"2025-01-01\"},\n        {\"version\": \"v1\", \"signed_on\": \"2024-02-01\"},\n        {\"version\": \"v2\", \"signed_on\": \"2024-01-01\"},\n    ]\n\n    result = evaluate_subject(subject, make_protocol(), date(2024, 6, 15))\n\n    assert result[\"consent_version\"] == \"v1\"\n    assert result[\"reasons\"] == [\"CONSENT_VERSION\"]\n\n\ndef test_malformed_required_fields_raise_field_naming_value_errors():\n    subject = make_subject()\n    subject[\"birth_date\"] = \"not-a-date\"\n    with pytest.raises(ValueError, match=\"birth_date\"):\n        evaluate_subject(subject, make_protocol(), date(2024, 6, "
+  ]
+ },
+ {
+  "call": 27,
+  "t": 289.86,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_53e4e72f2e9455fbbdd0e3b679dbd966",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_scheduling.py\",\"old_string\":\"from datetime import date, timedelta\\n\\nimport pytest\\n\\nfrom trialops.scheduling import plan_visits\",\"new_string\":\"from copy import deepcopy\\nfrom datetime import date, timedelta\\n\\nimport pytest\\n\\nfrom trialops.scheduling import book_subject_visits, plan_visits\"}"
+   }
+  ],
+  "usage": {
+   "input": 37356,
+   "output": 930,
+   "reasoning": 836,
+   "cache_read": 36115,
+   "cache_write": 1237
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_scheduling.py"
+  ]
+ },
+ {
+  "call": 28,
+  "t": 297.25,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_6d820008a4605e4bb5be7838e99500cf",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_scheduling.py\",\"old_string\":\"    with pytest.raises(ValueError, match=\\\"UNSCHEDULABLE\\\"):\\n        plan_visits(\\n            first_day=date(2024, 1, 1),\\n            offsets_months=[0, 1],\\n            hour=9,\\n            minute=0,\\n            timezone=\\\"America/New_York\\\",\\n            closed_days=closed,\\n            capacity=capacity,\\n        )\\n    assert capacity == {date(2024, 1, 1): 1}\",\"new_string\":\"    with pytest.raises(ValueError, match=\\\"UNSCHEDULABLE\\\"):\\n        plan_visits(\\n            first_day=date(2024, 1, 1),\\n            offsets_months=[0, 1],\\n            hour=9,\\n            minute=0,\\n            timezone=\\\"America/New_York\\\",\\n            closed_days=closed,\\n            capacity=capacity,\\n        )\\n    assert capacity == {date(2024, 1, 1): 1}\\n\\n\\ndef make_protocol():\\n    return {\\n        \\\"min_age\\\": 18,\\n        \\\"max_age\\\": 65,\\n        \\\"required_consent_version\\\": \\\"v1\\\",\\n        \\\"consent_valid_from\\\": \\\"22020-01-01\\\",\\n        \\\"labs\\\": {},\\n        \\\"exclusions\\\": [],\\n    }\\n\\n\\ndef make_subject(**changes):\\n    subject = {\\n        \\\"birth_date\\\": \\\"1990-01-01\\\",\\n        \\\"consents\\\": [{\\\"version\\\": \\\"v1\\\", \\\"signed_on\\\": \\\"22020-01-01\\\"}],\\n        \\\"labs\\\": {},\\n        \\\"flags\\\": [],\\n    }\\n    subject.update(changes)\\n    return subject\\n\\n\\ndef booking_kwargs(**changes):\\n    kwargs = {\\n        \\\"on\\\": date(2024, 1, 15),\\n        \\\"first_day\\\": date(2024, 1, 31),\\n        \\\"offsets_months\\\": [0, 1, 2],\\n        \\\"hour\\\": 9,\\n        \\\"minute\\\": 30,\\n        \\\"timezone\\\": \\\"America/New_York\\\",\\n        \\\"capacity\\\": {},\\n    }\\n    kwargs.update(changes)\\n    return kwargs\\n\\n\\ndef test_book_subject_visits_commits_only_listed_capacity_entries():\\n    capacity = {date(2024, 1, 31): 2, date(2024, 3, 1): 1}\\n    original = capacity.copy()\\n    subject = make_subject()\\n    protocol = make_protocol()\\n\\n    visits = book_subject_visits(\\n        subject,\\n        protocol,\\n        **booking_kwargs(\\n            capacity=capacity,\\n            offsets_months=[0, 1],\\n        ),\\n    )\\n\\n    assert [visit[\\\"local\\\"][:10] for visit in visits] == [\\n        \\\"2024-01-31\\\",\\n        \\\"2024-03-01\\\",\\n    ]\\n    assert capacity == {\\n        date(2024, 1, 31): 1,\\n        date(2024, 3, 1): 0,\\n    }\\n    assert capacity.keys() == original.keys()\\n    assert subject == make_subject()\\n    assert protocol == make_protocol()\\n\\n\\ndef test_sequential_bookings_compete_for_persistent_capacity():\\n    capacity = {date(2024, 1, 31): 1}\\n    first = book_subject_visits(\\n        make_subject(),\\n        make_protocol(),\\n        **booking_kwargs(capacity=capacity, offsets_months=[0]),\\n    )\\n    assert first[0][\\\"local\\\"].startswith(\\\"2024-01-31\\\")\\n    assert capacity == {date(2024, 1, 31): 0}\\n\\n    second = book_subject_visits(\\n        make_subject(),\\n        make_protocol(),\\n        **booking_kwargs(capacity=capacity, offsets_months=[0]),\\n    )\\n    assert second[0][\\\"local\\\"].startswith(\\\"2024-02-01\\\")\\n    assert capacity == {date(2024, 1, 31): 0}\\n\\n\\ndef test_later_visit_failure_rolls_back_all_decrements():\\n    capacity = {date(2024, 1, 31): 1, date(2024, 2, 29): 1}\\n    original = capacity.copy()\\n    closed = {date(2024, 2, 29) + timedelta(days=days) for days in range(367)}\\n\\n    with pytest.raises(ValueError, match=\\\"UNSCHEDULABLE\\\"):\\n        book_subject_visits(\\n            make_subject(),\\n            make_protocol(),\\n            **booking_kwargs(\\n                capacity=capacity,\\n                closed_days=closed,\\n                offsets_months=[0, 1],\\n            ),\\n        )\\n    assert capacity == original\\n\\n\\ndef test_ineligible_booking_leaves_capacity_unchanged():\\n    capacity = {date(2024, 1, 31): 1}\\n    original = capacity.copy()\\n    subject = make_subject(birth_date=\\\"2010-01-01\\\", flags=[])\\n\\n    with pytest.raises(ValueError, match=r\\\"INELIGIBLE:.*AGE_BELOW_MIN\\\"):\\n        book_subject_visits(\\n            subject,\\n            make_protocol(),\\n            **booking_kwargs(capacity=capacity),\\n        )\\n    assert capacity == original\\n\\n\\ndef test_booking_preserves_month_end_and_dst_wall_time():\\n    capacity = {}\\n    visits = book_subject_visits(\\n        make_subject(),\\n        make_protocol(),\\n        **booking_kwargs(\\n            capacity=capacity,\\n            first_day=date(2024, 1, 31),\\n            offsets_months=[1, 2],\\n            hour=2,\\n            minute=30,\\n            timezone=\\\"America/New_York\\\",\\n        ),\\n    )\\n    # February clamps to the leap day; March always derives from Jan 31.\\n    assert [visit[\\\"local\\\"] for visit in visits] == [\\n        \\\"2024-02-29T02:30:00-05:00\\\",\\n        \\\"2024-03-31T03:30:00-04:00\\\",\\n    ]\\n\\n    dst_visits = book_subject_visits(\\n        make_subject(),\\n        make_protocol(),\\n        **booking_kwargs(\\n            capacity={},\\n            first_day=date(2024, 3, 10),\\n            offsets_months=[0],\\n            hour=2,\\n            minute=30,\\n            timezone=\\\"America/New_York\\\",\\n        ),\\n    )\\n    assert dst_visits[0][\\\"local\\\"] == \\\"2024-03-10T03:30:00-04:00\\\"\\n    assert dst_visits[0][\\\"utc\\\"] == \\\"2024-03-10T07:30:00Z\\\"\\n\\n\\ndef test_booking_validates_mapping_and_never_mutates_inputs():\\n    subject = make_subject()\\n    protocol = make_protocol()\\n    subject_snapshot = deepcopy(subject)\\n    protocol_snapshot = deepcopy(protocol)\\n    closed = {date(2024, 1, 31)}\\n    closed_snapshot = closed.copy()\\n    capacity = {date(2024, 1, 31): 1}\\n\\n    with pytest.raises(TypeError):\\n        book_subject_visits(\\n            subject,\\n            protocol,\\n            **booking_kwargs(capacity=[]),\\n        )\\n    assert capacity == {date(2024, 1, 31): 1}\\n\\n    visits = book_subject_visits(\\n        subject,\\n        protocol,\\n        **booking_kwargs(capacity=capacity, closed_days=closed),\\n    )\\n    assert [visit[\\\"local\\\"][:10] for visit in visits] == [\\n        \\\"2024-02-01\\\",\\n        \\\"2024-02-29\\\",\\n        \\\"2024-03-31\\\",\\n    ]\\n    assert subject == subject_snapshot\\n    assert protocol == protocol_snapshot\\n    assert closed == closed_snapshot\"}"
+   }
+  ],
+  "usage": {
+   "input": 37469,
+   "output": 2205,
+   "reasoning": 106,
+   "cache_read": 37352,
+   "cache_write": 113
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_scheduling.py"
+  ]
+ },
+ {
+  "call": 29,
+  "t": 301.05,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a5796ac403ba54a39b3fbd651fd84751",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_scheduling.py\",\"old_string\":\"\\\"consent_valid_from\\\": \\\"22020-01-01\\\",\",\"new_string\":\"\\\"consent_valid_from\\\": \\\"2020-01-01\\\",\"}"
+   },
+   {
+    "id": "call_565f9a8426c555019ccf6de0cf848dc0",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_scheduling.py\",\"old_string\":\"\\\"consents\\\": [{\\\"version\\\": \\\"v1\\\", \\\"signed_on\\\": \\\"22020-01-01\\\"}],\",\"new_string\":\"\\\"consents\\\": [{\\\"version\\\": \\\"v1\\\", \\\"signed_on\\\": \\\"2020-01-01\\\"}],\"}"
+   }
+  ],
+  "usage": {
+   "input": 39587,
+   "output": 872,
+   "reasoning": 708,
+   "cache_read": 37465,
+   "cache_write": 2118
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_scheduling.py",
+   "edited tests/test_scheduling.py"
+  ]
+ },
+ {
+  "call": 30,
+  "t": 306.65,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_16971c0bee1e5ff0bf80854a71acedf1",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   }
+  ],
+  "usage": {
+   "input": 39783,
+   "output": 1709,
+   "reasoning": 1693,
+   "cache_read": 39583,
+   "cache_write": 196
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 1\n..............................................F...F..                    [100%]\n=================================== FAILURES ===================================\n________ test_book_subject_visits_commits_only_listed_capacity_entries _________\n\n    def test_book_subject_visits_commits_only_listed_capacity_entries():\n        capacity = {date(2024, 1, 31): 2, date(2024, 3, 1): 1}\n        original = capacity.copy()\n        subject = make_subject()\n        protocol = make_protocol()\n    \n        visits = book_subject_visits(\n            subject,\n            protocol,\n            **booking_kwargs(\n                capacity=capacity,\n                offsets_months=[0, 1],\n            ),\n        )\n    \n>       assert [visit[\"local\"][:10] for visit in visits] == [\n            \"2024-01-31\",\n            \"2024-03-01\",\n        ]\nE       AssertionError: assert ['2024-01-31', '2024-02-29'] == ['2024-01-31', '2024-03-01']\nE         \nE         At index 1 diff: '2024-02-29' != '2024-03-01'\nE         Use -v to get more diff\n\ntests/test_scheduling.py:190: AssertionError\n______________ test_booking_preserves_month_end_and_dst_wall_time ______________\n\n    def test_booking_preserves_month_end_and_dst_wall_time():\n        capacity = {}\n        visits = book_subject_visits(\n            make_subject(),\n            make_protocol(),\n            **booking_kwargs(\n                capacity=capacity,\n                first_day=date(2024, 1, 31),\n                offsets_months=[1, 2],\n                hour=2,\n                minute=30,\n                timezone=\"America/New_York\",\n            ),\n        )\n        # February clamps to the leap day; March always derives from Jan 31.\n>       assert [visit[\"local\"] for visit in visits] == [\n            \"2024-02-29T02:30:00-05:00\",\n            \"2024-03-31T03:30:00-04:00\",\n        ]\nE       AssertionError: assert ['2024-02-29T...:30:00-04:00'] == ['2024-02-29T...:30:00-04:00']\nE         \nE         At index 1 diff: '2024-03-31T02:30:00-04:00' != '2024-03-31T03:30:00-04:00'\nE         Use -v to get more diff\n\ntests/test_scheduling.py:269: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_scheduling.py::test_book_subject_visits_commits_only_listed_capacity_entries\nFAILED tests/test_scheduling.py::test_booking_preserves_month_end_and_dst_wall_time\n"
+  ]
+ }
+]

@@ -1,11 +1,12 @@
-"""Summarise demo/out/results.jsonl into demo/out/results.json and demo/out/results.md.
+"""Summarise the selected demo output directory into results.json and results.md.
 
-    /tmp/p116/venv/bin/python presentation116/demo/harness/summarize.py
+    P117_OUT=out-live python3 demo/harness/summarize.py
+    P117_OUT=out-ergo P117_SMOKE_OUT=out-ergo-smoke python3 demo/harness/summarize.py
 """
 
 from __future__ import annotations
-
 import json
+import os
 import statistics as st
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -13,9 +14,9 @@ from pathlib import Path
 from meter import PRICES
 
 DEMO = Path(__file__).resolve().parent.parent
-OUT = DEMO / "out"
-ORDER = ["kimi-k3.1-pro", "glm-5.3", "claude-opus-5.5", "claude-fable-5-2"]
-OPEN = {"kimi-k3.1-pro", "glm-5.3"}
+OUT = DEMO / os.environ.get("P117_OUT", "out")
+ORDER = ["kimi-k3.1-pro", "glm-5.3", "amazon-ergo", "claude-opus-5.5", "claude-fable-5-2"]
+OPEN = {"kimi-k3.1-pro", "glm-5.3", "amazon-ergo"}
 
 
 def main() -> None:
@@ -67,7 +68,7 @@ def main() -> None:
 
     task_view = {t: {m: models[m]["per_task"][t] for m in models} for t in tasks}
     total_usd = round(sum(v["usd_total"] for v in models.values()), 4)
-    smoke = OUT.parent / "out-smoke" / "spend.jsonl"
+    smoke = OUT.parent / os.environ.get("P117_SMOKE_OUT", "out-smoke") / "spend.jsonl"
     smoke_usd = round(sum(json.loads(l)["usd"] for l in smoke.read_text().splitlines()
                           if l.strip() and json.loads(l)["model"] in ORDER), 4) if smoke.exists() else 0.0
     summary = {"runs": len(rows), "tasks": tasks, "models": models, "per_task": task_view,

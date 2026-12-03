@@ -1,9 +1,10 @@
 {
   "sessions": [
     "out/results.jsonl",
-    "out-live/results.jsonl"
+    "out-live/results.jsonl",
+    "out-ergo/results.jsonl"
   ],
-  "runs": 144,
+  "runs": 162,
   "dimensions": [
     "correctness",
     "requirements",
@@ -13,10 +14,10 @@
   ],
   "normalization": {
     "correctness": "100 * hidden_passed / hidden_executed",
-    "requirements": "100 * requirement_runs / 36",
-    "integration": "100 * integration_runs / 24 (t2/t3/t4/t6 only)",
-    "efficiency": "50 * (1 - median_calls/30) + 50 * natural_finishes/36",
-    "discipline": "100 * clean_runs / 36"
+    "requirements": "100 * requirement_runs / runs",
+    "integration": "100 * integration_runs / integration_attempts (t2/t3/t4/t6 only)",
+    "efficiency": "50 * (1 - median_calls/30) + 50 * natural_finishes/runs",
+    "discipline": "100 * clean_runs / runs"
   },
   "models": {
     "kimi-k3.1-pro": {
@@ -29,6 +30,7 @@
       "hidden_executed": 1170,
       "requirement_runs": 30,
       "integration_runs": 17,
+      "integration_attempts": 24,
       "clean_runs": 36,
       "radar_scores": {
         "correctness": 99.4,
@@ -48,6 +50,7 @@
       "hidden_executed": 808,
       "requirement_runs": 31,
       "integration_runs": 16,
+      "integration_attempts": 24,
       "clean_runs": 7,
       "radar_scores": {
         "correctness": 98.5,
@@ -55,6 +58,26 @@
         "integration": 66.7,
         "efficiency": 9.7,
         "discipline": 19.4
+      }
+    },
+    "amazon-ergo": {
+      "label": "Amazon Ergo-1.0",
+      "color": "#8250df",
+      "runs": 18,
+      "median_calls": 16.0,
+      "natural_finishes": 14,
+      "hidden_passed": 500,
+      "hidden_executed": 500,
+      "requirement_runs": 15,
+      "integration_runs": 9,
+      "integration_attempts": 12,
+      "clean_runs": 14,
+      "radar_scores": {
+        "correctness": 100.0,
+        "requirements": 83.3,
+        "integration": 75.0,
+        "efficiency": 62.2,
+        "discipline": 77.8
       }
     },
     "claude-opus-5.5": {
@@ -67,6 +90,7 @@
       "hidden_executed": 946,
       "requirement_runs": 30,
       "integration_runs": 17,
+      "integration_attempts": 24,
       "clean_runs": 35,
       "radar_scores": {
         "correctness": 100.0,
@@ -86,6 +110,7 @@
       "hidden_executed": 1170,
       "requirement_runs": 36,
       "integration_runs": 24,
+      "integration_attempts": 24,
       "clean_runs": 36,
       "radar_scores": {
         "correctness": 100.0,

@@ -14,10 +14,15 @@
 - `out-live/` —— 现场复测，2026-11-14（56/72 通过，$41.33），完整分析见
   [`out-live/REPORT.md`](out-live/REPORT.md)
 
+Amazon Ergo-1.0 已于 2026-12-03 单独完成实测：**18 次运行通过 15 次，成本 $4.2945**。
+这些运行不改变四模型历史表格。新的五模型默认矩阵为 90 次运行。详见
+[Ergo 实测报告](out-ergo/REPORT.md)与[集成指南](docs/ERGO.md)。
+
 | 模型 | Bedrock 模型 ID | API | 路由与每百万 token 标准标价 |
 |---|---|---|---|
 | Kimi K3.1 Pro Highspeed | `global.moonshotai.kimi-k3.1` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | Global CRIS · 输入 $4 / 输出 $20 / 缓存读取 $0.20 |
 | GLM 5.3 | `us.zai.glm-5.3` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | US CRIS · 输入 $1.848 / 输出 $5.808 / 缓存读取 $0.3432 |
+| Amazon Ergo-1.0 | `global.amazon.ergo-1.0` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | Global CRIS · 输入 $1 / 输出 $3 / 缓存读取 $0.03 / 缓存写入 $1.25（30 分钟） |
 | Claude Opus 5.5 | `us.anthropic.claude-opus-5-5` | 经 `ConverseAdapter` 的 Bedrock Converse | US CRIS · $4.40 / $22 / $0.22（Global 标价：$4 / $20 / $0.20） |
 | Claude Fable 5.2 | `global.anthropic.claude-fable-5-2` | 经 `ConverseAdapter` 的 Bedrock Converse | Global CRIS · 输入 $8 / 输出 $40 / 缓存读取 $0.20 |
 
@@ -34,20 +39,41 @@
 
 Fable 是唯一全胜的模型——两次测量皆然。Kimi 在一个固定错误格式字符串上错失全部持久化调度运行（t4）；Opus 因从未实现集成函数而错失全部治理驱动的导出（t2）；GLM 反复触及 30 次调用上限，并留下被评分器自动判负的临时文件。完整的失败分类与证据见 [`out-live/REPORT.md`](out-live/REPORT.md)。
 
-## 五维视图（合并 144 次运行，每模型 36 次）
+## Amazon Ergo-1.0 独立测量（2026-12-03）
+
+Ergo 使用 `global.amazon.ergo-1.0`、中等推理强度，以及相同的提示词、工具、限制、
+初始仓库和评分器。中位数：**16.0 次调用 / 187.8 秒**；每次通过成本 **$0.2863**。
+停止原因：14 次 `finish`、3 次 `max_calls`、1 次 `no_tool_calls`；无 API 错误、无格式错误。
+
+| 作业 | 通过 | 隐藏测试通过 / 执行 |
+|---|---:|---:|
+| t1-eligibility | 3/3 | 57/57 |
+| t2-privacy | 2/3 | 66/66 |
+| t3-audit | 3/3 | 171/171 |
+| t4-scheduling | 1/3 | 26/26 |
+| t5-safety | 3/3 | 45/45 |
+| t6-governance | 3/3 | 135/135 |
+
+成本、失败证据和初始基线注意事项见 [`out-ergo/REPORT.md`](out-ergo/REPORT.md)。
+
+## 五维视图（合并 162 次运行：历史模型各 36 次 + Ergo 18 次）
 
 | 模型 | 代码正确性 | 需求理解 | 跨模块集成 | 工具调用效率 | 工程交付纪律 |
 |---|---|---|---|---|---|
 | Kimi K3.1 Pro | 1163/1170 (99.4%) | 30/36 | 17/24 | 9.0 次调用 · 36/36 自然结束 | 36/36 |
 | GLM 5.3 | 796/808 (98.5%) | 31/36 | 16/24 | 30.0 次调用 · 7/36 自然结束 | 7/36 |
+| Amazon Ergo-1.0 | 500/500 (100%) | 15/18 | 9/12 | 16.0 次调用 · 14/18 自然结束 | 14/18 |
 | Claude Opus 5.5 | 946/946 (100%) | 30/36 | 17/24 | 6.0 次调用 · 36/36 自然结束 | 35/36 |
 | Claude Fable 5.2 | 1170/1170 (100%) | 36/36 | 24/24 | 5.0 次调用 · 36/36 自然结束 | 36/36 |
 
-![四个模型的五维雷达图](docs/assets/five-dimensions-radar.zh-CN.png)
+Ergo 的得分来自一次 18 次运行会话，其他模型各有 36 次运行。比较归一化比率时，
+应注意这一样本量差异。
+
+![五个模型的五维雷达图](docs/assets/five-dimensions-radar.zh-CN.png)
 
 雷达图中，工具调用效率归一化为
-`50 × (1 − 调用中位数 / 30) + 50 × (自然 finish 次数 / 36)`；其余各轴均为
-实测百分比。[PNG 图](docs/assets/five-dimensions-radar.zh-CN.png) ·
+`50 × (1 − 调用中位数 / 30) + 50 × (自然 finish 次数 / 实测运行数)`；
+历史模型的结束率分母为 36，Ergo 为 18。其余各轴均为实测百分比。[PNG 图](docs/assets/five-dimensions-radar.zh-CN.png) ·
 [数据](docs/assets/five-dimensions-radar.json) ·
 [生成脚本](harness/radar_chart_mpl.py)。
 
@@ -63,6 +89,8 @@ Fable 是唯一全胜的模型——两次测量皆然。Kimi 在一个固定错
   9.7 才是工具调用效率。
 - Kimi 与 Opus 的失分各集中在一个需求单元：Kimi 是 t4 钉死的 `INELIGIBLE:`
   格式，Opus 是 t2 缺失的集成函数——两者在两次会话中均为确定性复现。
+- Ergo 的正确性并列最佳，集成仅落后于 Fable，但三次触顶停止和一次空闲停止
+  拉低了效率与交付纪律。每次通过成本 $0.286，仅次于 Kimi；目前仅测量一次 Ergo 会话。
 - Fable 五个维度全面领先（复合效率得分最高：91.7），代价是花费为 Kimi 的 5.4 倍（$39.96 vs $7.46）。
 
 ## 仓库结构
@@ -76,6 +104,8 @@ reference/      每个作业独立的参考镜像（基准真值；六个镜像�
                 195 个隐藏测试用例）
 out/            官方矩阵结果（2026-11-13，72 次运行）
 out-live/       现场复测结果（2026-11-14，72 次运行）+ REPORT.md
+out-ergo/       独立 Ergo 矩阵（2026-12-03，18 次运行）+ REPORT.md
+out-with-ergo/  五模型组合仪表板数据集（90 次运行）
 out-opus-us/    官方矩阵引用的 Opus US-CRIS 替代运行集
 out-smoke/      原始冒烟会话；out-smoke-v2/ 验证性冒烟运行
 docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
@@ -88,6 +118,8 @@ docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
 | 用户指南（逐步复现） | [docs/USERGUIDE.md](docs/USERGUIDE.md) | [docs/USERGUIDE.zh-CN.md](docs/USERGUIDE.zh-CN.md) | [docs/USERGUIDE.fr.md](docs/USERGUIDE.fr.md) |
 | 测试设计文档 | [docs/TESTDESIGN.md](docs/TESTDESIGN.md) | [docs/TESTDESIGN.zh-CN.md](docs/TESTDESIGN.zh-CN.md) | [docs/TESTDESIGN.fr.md](docs/TESTDESIGN.fr.md) |
 | 最新测量报告 | [out-live/REPORT.md](out-live/REPORT.md) | — | — |
+| Amazon Ergo 集成（配置与新运行流程） | [docs/ERGO.md](docs/ERGO.md) | — | — |
+| Amazon Ergo 实测报告（2026-12-03） | [out-ergo/REPORT.md](out-ergo/REPORT.md) | — | — |
 
 ## 快速开始
 
@@ -95,14 +127,14 @@ docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
 cd demo  # 本仓库根目录
 uv venv /tmp/p117/venv --python 3.11
 uv pip install --python /tmp/p117/venv/bin/python httpx boto3 pytest "tzdata==2025.2"
-# OpenAI 兼容模型（Kimi/GLM）所需的 SigV4 代理：
+# OpenAI 兼容模型（Kimi/GLM/Ergo）所需的 SigV4 代理：
 k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --port 8787 \
   --model us.moonshotai.kimi-k3 &
 
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1     # 冒烟：单次运行，约 $0.10–0.40
 python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # 实时观察
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # 完整 72 次运行矩阵
+/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # 当前五模型 90 次运行矩阵
 /tmp/p117/venv/bin/python harness/summarize.py                # 汇总结果
 ```
 

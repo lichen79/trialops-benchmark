@@ -1,0 +1,47 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_eligibility.py b/tests/test_eligibility.py
+--- a/tests/test_eligibility.py	2026-11-13 14:56:26
++++ b/tests/test_eligibility.py	2026-12-03 16:11:14
+@@ -76,10 +76,42 @@
+     )
+ 
+     before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))
+-    on_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))
++    on_birthday = evaluate_subject(subject, protocol, date(2024, 2, 29))
++    after_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))
+ 
+     assert before_birthday["reasons"] == ["AGE_BELOW_MIN"]
+     assert on_birthday["eligible"] is True
++    assert after_birthday["eligible"] is True
++
++
++def test_leap_day_birthday_rolls_to_march_first_in_a_non_leap_year():
++    protocol = make_protocol()
++    protocol.update(min_age=25, max_age=25, labs={}, exclusions=[])
++    subject = make_subject()
++    subject.update(
++        birth_date="2000-02-29",
++        consents=[{"version": "v2", "signed_on": "2024-01-01"}],
++        labs={},
++    )
++
++    before_birthday = evaluate_subject(subject, protocol, date(2025, 2, 28))
++    on_birthday = evaluate_subject(subject, protocol, date(2025, 3, 1))
++
++    assert before_birthday["reasons"] == ["AGE_BELOW_MIN"]
++    assert on_birthday["eligible"] is True
++
++
++def test_consent_must_exist_at_or_before_the_evaluation_date():
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2", "signed_on": "2024-06-16"}]
++
++    result = evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
++
++    assert result == {
++        "eligible": False,
++        "reasons": ["CONSENT_MISSING"],
++        "consent_version": None,
++    }
+ 
+ 
+ def test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():

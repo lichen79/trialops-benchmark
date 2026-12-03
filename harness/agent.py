@@ -84,13 +84,18 @@ _REASONING_TAG = re.compile(r"<reasoning>.*?</reasoning>", re.S)
 
 
 class OpenAIAdapter:
-    def __init__(self, model_id: str):
+    def __init__(self, model_id: str, *, token_parameter: str = "max_tokens",
+                 reasoning_effort: str | None = None):
         self.model_id = model_id
+        self.token_parameter = token_parameter
+        self.reasoning_effort = reasoning_effort
         self.http = httpx.Client(timeout=httpx.Timeout(600.0, connect=10.0))
 
     def call(self, messages: list[dict]) -> Reply:
         body = {"model": self.model_id, "messages": messages, "tools": TOOLS, "tool_choice": "auto",
-                "max_tokens": MAX_TOKENS}
+                self.token_parameter: MAX_TOKENS}
+        if self.reasoning_effort is not None:
+            body["reasoning_effort"] = self.reasoning_effort
         r = self.http.post(PROXY, json=body, headers={"content-type": "application/json"})
         if r.status_code != 200:
             raise ApiError(r.status_code, r.text)

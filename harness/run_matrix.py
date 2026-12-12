@@ -1,4 +1,4 @@
-"""Run six synthetic trial-operations jobs across up to five models on Amazon Bedrock.
+"""Run six synthetic trial-operations jobs across up to six models on Amazon Bedrock.
 
     /tmp/p117/venv/bin/python harness/run_matrix.py --reps 3
 Results append to the selected P117_OUT directory (demo/out by default).
@@ -29,6 +29,11 @@ MODELS = {
     # label: (adapter kind, Bedrock model id, adapter options)
     "kimi-k3.1-pro": ("openai", "global.moonshotai.kimi-k3.1", {}),
     "glm-5.3": ("openai", "us.zai.glm-5.3", {}),
+    # GLM 5.4 reasoning is always active and defaults to max; pin it for reproducibility.
+    "glm-5.4": ("openai", "global.zai.glm-5.4", {"reasoning_effort": "max"}),
+    # The same model at low effort: a separate, non-default configuration for the effort comparison
+    # (docs/GLM54.md). The default GLM 5.4 measurement above stays at max.
+    "glm-5.4-low": ("openai", "global.zai.glm-5.4", {"reasoning_effort": "low"}),
     # Ergo's Chat Completions API uses max_completion_tokens and supports explicit reasoning effort.
     "amazon-ergo": ("openai", "global.amazon.ergo-1.0",
                     {"token_parameter": "max_completion_tokens", "reasoning_effort": "medium"}),

@@ -1,0 +1,3 @@
+{"t": 1797031933.518, "run": "glm-5.4-low__t1-eligibility__r1", "model": "glm-5.4-low", "usage": {"input": 935, "output": 26, "reasoning": 0, "cache_read": 0, "cache_write": 0}, "usd": 0.001423, "total_usd": 0.001423}
+{"t": 1797031934.314, "run": "glm-5.4-low__t1-eligibility__r1", "model": "glm-5.4-low", "usage": {"input": 2533, "output": 27, "reasoning": 7, "cache_read": 0, "cache_write": 2531}, "usd": 0.004551, "total_usd": 0.005974}
+{"t": 1797031936.591, "run": "glm-5.4-low__t1-eligibility__r1", "model": "glm-5.4-low", "usage": {"input": 3491, "output": 147, "reasoning": 0, "cache_read": 2531, "cache_write": 958}, "usd": 0.002984, "total_usd": 0.008958}

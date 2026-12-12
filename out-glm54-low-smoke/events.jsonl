@@ -1,0 +1,2 @@
+{"t": 1797031931.772, "kind": "run_start", "run_id": "glm-5.4-low__t1-eligibility__r1", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 1}
+{"t": 1797031936.973, "kind": "run_end", "run_id": "glm-5.4-low__t1-eligibility__r1", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 3, "usd": 0.008958, "wall_s": 4.81}

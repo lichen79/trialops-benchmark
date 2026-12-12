@@ -1,0 +1,297 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-12 00:56:53
+@@ -1,11 +1,14 @@
+ from copy import deepcopy
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
+ 
+ import pytest
+ 
+ from trialops.safety import triage_events
+ 
+ 
++NOW = datetime(2024, 2, 1, tzinfo=timezone.utc)
++
++
+ def event(event_id, **changes):
+     value = {
+         "event_id": event_id,
+@@ -53,6 +56,67 @@
+     assert triage_events(events, now=deadline + deadline.resolution)[0]["overdue"]
+ 
+ 
++def test_input_order_does_not_affect_output():
++    chain_a = [
++        event("A2", follow_up_of="A1", onset="2024-01-05T00:00:00Z", source="site-a"),
++        event("A1", onset="2024-01-01T00:00:00Z", seriousness="hospitalization"),
++    ]
++    chain_b = [
++        event("B1", onset="2024-01-01T00:00:00Z", seriousness="fatal"),
++        event("B2", follow_up_of="B1", onset="2023-12-31T00:00:00Z", uncertain=True),
++        event("B3", follow_up_of="B2", onset="2024-03-01T00:00:00Z", seriousness="other"),
++    ]
++    forward = chain_a + chain_b
++    backward = list(reversed(forward))
++    interleaved = [chain_b[1], chain_a[1], chain_b[0], chain_a[0], chain_b[2]]
++
++    expected = triage_events(forward, now=NOW)
++    assert triage_events(backward, now=NOW) == expected
++    assert triage_events(interleaved, now=NOW) == expected
++    assert triage_events(iter(forward), now=NOW) == expected
++    assert [case["case_id"] for case in expected] == ["B1", "A1"]
++    assert expected[0] == {
++        "case_id": "B1",
++        "subject_pseudonym": "subject-001",
++        "event_code": "SYNTH-01",
++        # Earliest onset comes from a follow-up, not the root event.
++        "onset": "2023-12-31T00:00:00Z",
++        "seriousness": "fatal",
++        "report_by": "2024-01-07T00:00:00Z",
++        "sources": ["site-b"],
++        "event_ids": ["B1", "B2", "B3"],
++        "uncertain": True,
++        "overdue": True,
++    }
++
++
++def test_offsets_are_normalized_to_utc_and_duplicate_sources_are_dropped():
++    [case] = triage_events(
++        [
++            event("A", source="site-a", onset="2024-01-01T00:00:00Z"),
++            event(
++                "B",
++                follow_up_of="A",
++                source="site-a",
++                onset="2024-01-01T00:00:00+00:00",
++            ),
++            event(
++                "C",
++                follow_up_of="B",
++                source="site-b",
++                onset="2023-12-31T19:00:00-05:00",
++            ),
++        ],
++        now=NOW,
++    )
++
++    assert case["onset"] == "2024-01-01T00:00:00Z"
++    assert case["report_by"] == "2024-01-31T00:00:00Z"
++    assert case["sources"] == ["site-a", "site-b"]
++    assert case["event_ids"] == ["A", "B", "C"]
++    assert case["uncertain"] is False
++
++
+ def test_cases_sort_by_onset_then_case_id():
+     events = [
+         event("B", onset="2024-02-01T00:00:00Z"),
+@@ -68,33 +132,171 @@
+     with pytest.raises(ValueError, match="DUPLICATE_EVENT_ID"):
+         triage_events(
+             [event("E1"), event("E1")],
+-            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++            now=NOW,
+         )
+     with pytest.raises(ValueError, match="MISSING_ROOT"):
+         triage_events(
+             [event("E2", follow_up_of="absent")],
+-            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++            now=NOW,
+         )
++    # A blank link is an invalid link, not a missing root.
++    with pytest.raises(ValueError, match="INVALID_FOLLOW_UP_OF"):
++        triage_events(
++            [event("E2", follow_up_of=""), event("E1")],
++            now=NOW,
++        )
+ 
+ 
+ def test_cycles_and_mixed_case_fields_are_rejected():
+     with pytest.raises(ValueError, match="FOLLOW_UP_CYCLE"):
+         triage_events(
+             [event("A", follow_up_of="B"), event("B", follow_up_of="A")],
+-            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++            now=NOW,
+         )
++    with pytest.raises(ValueError, match="FOLLOW_UP_CYCLE"):
++        triage_events([event("A", follow_up_of="A")], now=NOW)
++    with pytest.raises(ValueError, match="FOLLOW_UP_CYCLE"):
++        triage_events(
++            [
++                event("C", follow_up_of="A"),
++                event("A", follow_up_of="B"),
++                event("B", follow_up_of="A"),
++            ],
++            now=NOW,
++        )
+     with pytest.raises(ValueError, match="MIXED_CASE"):
+         triage_events(
+             [event("A"), event("B", follow_up_of="A", event_code="OTHER")],
+-            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++            now=NOW,
+         )
++    with pytest.raises(ValueError, match="MIXED_CASE"):
++        triage_events(
++            [event("B", follow_up_of="A"), event("A", subject_pseudonym="subject-002")],
++            now=NOW,
++        )
++    with pytest.raises(ValueError, match="MIXED_CASE"):
++        triage_events(
++            [
++                event("A"),
++                event("B", follow_up_of="A"),
++                event("C", follow_up_of="B", event_code="OTHER"),
++            ],
++            now=NOW,
++        )
+ 
+ 
++@pytest.mark.parametrize(
++    ("seriousness", "report_by"),
++    [
++        ("fatal", "2024-01-08T00:00:00Z"),
++        ("life_threatening", "2024-01-08T00:00:00Z"),
++        ("hospitalization", "2024-01-16T00:00:00Z"),
++        ("other", "2024-01-31T00:00:00Z"),
++    ],
++)
++def test_report_by_uses_earliest_onset_and_seriousness_clock(
++    seriousness, report_by
++):
++    [case] = triage_events(
++        [event("A", onset="2024-01-01T00:00:00Z", seriousness=seriousness)],
++        now=NOW,
++    )
++    assert case["seriousness"] == seriousness
++    assert case["report_by"] == report_by
++
++
++def test_seriousness_takes_the_highest_regardless_of_arrival_order():
++    chain = [
++        event("A", onset="2024-01-01T00:00:00Z", seriousness="hospitalization"),
++        event("B", follow_up_of="A", seriousness="other"),
++        event("C", follow_up_of="B", seriousness="fatal"),
++        event("D", follow_up_of="C", seriousness="life_threatening"),
++    ]
++    expected = {
++        "case_id": "A",
++        "subject_pseudonym": "subject-001",
++        "event_code": "SYNTH-01",
++        "onset": "2024-01-01T00:00:00Z",
++        "seriousness": "fatal",
++        "report_by": "2024-01-08T00:00:00Z",
++        "sources": ["site-b"],
++        "event_ids": ["A", "B", "C", "D"],
++        "uncertain": False,
++        "overdue": True,
++    }
++    assert triage_events(chain, now=NOW) == [expected]
++    assert triage_events(list(reversed(chain)), now=NOW) == [expected]
++
++    # A later follow-up must not move the deadline away from the earliest onset.
++    [case] = triage_events(
++        [
++            event("A", onset="2024-01-01T00:00:00Z"),
++            event("B", follow_up_of="A", onset="2024-06-01T00:00:00Z"),
++        ],
++        now=NOW,
++    )
++    assert case["onset"] == "2024-01-01T00:00:00Z"
++    assert case["report_by"] == "2024-01-31T00:00:00Z"
++
++
++def test_overdue_is_strictly_before_now():
++    [case] = triage_events(
++        [event("A", onset="2024-01-01T00:00:00Z")],
++        now=datetime(2024, 1, 31, tzinfo=timezone.utc),
++    )
++    assert case["overdue"] is False
++    assert triage_events(
++        [event("A", onset="2024-01-01T00:00:00Z")],
++        now=datetime(2024, 1, 30, 23, 59, 59, 999999, tzinfo=timezone.utc),
++    )[0]["overdue"] is False
++    assert triage_events(
++        [event("A", onset="2024-01-01T00:00:00Z")],
++        now=datetime(2024, 1, 31, 0, 0, 0, 1, tzinfo=timezone.utc),
++    )[0]["overdue"] is True
++    # now is normalized to UTC before it is compared.
++    assert triage_events(
++        [event("A", onset="2024-01-01T00:00:00Z")],
++        now=datetime(2024, 1, 31, 5, 0, 0, 1, tzinfo=timezone(timedelta(hours=5))),
++    )[0]["overdue"] is True
++
++
+ def test_naive_now_and_onset_are_rejected():
+     with pytest.raises(ValueError, match="INVALID_NOW"):
+         triage_events([], now=datetime(2024, 1, 1))
+     with pytest.raises(ValueError, match="INVALID_ONSET"):
+         triage_events(
+             [event("A", onset="2024-01-01T00:00:00")],
+-            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++            now=NOW,
+         )
++
++
++@pytest.mark.parametrize(
++    ("bad_event", "code"),
++    [
++        (event("A", seriousness="unknown"), "INVALID_SERIOUSNESS"),
++        (event("A", seriousness=None), "INVALID_SERIOUSNESS"),
++        (event("A", onset=datetime(2024, 1, 1)), "INVALID_ONSET"),
++        (event("A", onset="2024-13-01T00:00:00Z"), "INVALID_ONSET"),
++        (event("A", follow_up_of=7), "INVALID_FOLLOW_UP_OF"),
++        (event("A", uncertain="yes"), "INVALID_UNCERTAIN"),
++        (event(""), "INVALID_EVENT_ID"),
++        (event("A", source=""), "INVALID_SOURCE"),
++        ({"event_id": "A", "seriousness": "other"}, "INVALID_SUBJECT_PSEUDONYM"),
++        (
++            {"event_id": "A", "seriousness": "other", "subject_pseudonym": "s"},
++            "INVALID_EVENT_CODE",
++        ),
++    ],
++)
++def test_invalid_events_raise_stable_codes(bad_event, code):
++    with pytest.raises(ValueError, match=code):
++        triage_events([bad_event], now=NOW)
++
++
++def test_non_mapping_events_are_rejected():
++    with pytest.raises(ValueError, match="INVALID_EVENT"):
++        triage_events([event("A"), "not-a-mapping"], now=NOW)
++
++
++def test_empty_input_yields_no_cases():
++    assert triage_events([], now=NOW) == []
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/safety.py b/trialops/safety.py
+--- a/trialops/safety.py	2026-11-13 14:56:20
++++ b/trialops/safety.py	2026-12-12 00:55:28
+@@ -78,8 +78,6 @@
+         if not isinstance(raw, Mapping):
+             raise ValueError("INVALID_EVENT")
+         event_id = _required_text(raw.get("event_id"), "event_id")
+-        if event_id in by_id:
+-            raise ValueError("DUPLICATE_EVENT_ID")
+ 
+         seriousness = raw.get("seriousness")
+         if not isinstance(seriousness, str) or seriousness not in _SERIOUSNESS_RANK:
+@@ -92,7 +90,7 @@
+         if parent is not None:
+             parent = _required_text(parent, "follow_up_of")
+ 
+-        by_id[event_id] = _Event(
++        parsed = _Event(
+             event_id=event_id,
+             subject_pseudonym=_required_text(
+                 raw.get("subject_pseudonym"), "subject_pseudonym"
+@@ -104,6 +102,11 @@
+             follow_up_of=parent,
+             uncertain=uncertain,
+         )
++        # Field validation precedes duplicate detection so the same invalid
++        # pair yields the same code whichever copy arrives first.
++        if event_id in by_id:
++            raise ValueError("DUPLICATE_EVENT_ID")
++        by_id[event_id] = parsed
+ 
+     for event in by_id.values():
+         if event.follow_up_of is not None and event.follow_up_of not in by_id:

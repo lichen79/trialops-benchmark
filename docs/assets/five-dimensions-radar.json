@@ -2,9 +2,11 @@
   "sessions": [
     "out/results.jsonl",
     "out-live/results.jsonl",
-    "out-ergo/results.jsonl"
+    "out-ergo/results.jsonl",
+    "out-glm54/results.jsonl",
+    "out-glm54-low/results.jsonl"
   ],
-  "runs": 162,
+  "runs": 198,
   "dimensions": [
     "correctness",
     "requirements",
@@ -58,6 +60,46 @@
         "integration": 66.7,
         "efficiency": 9.7,
         "discipline": 19.4
+      }
+    },
+    "glm-5.4": {
+      "label": "GLM 5.4 (max)",
+      "color": "#1cc7b8",
+      "runs": 18,
+      "median_calls": 29.0,
+      "natural_finishes": 9,
+      "hidden_passed": 526,
+      "hidden_executed": 529,
+      "requirement_runs": 17,
+      "integration_runs": 11,
+      "integration_attempts": 12,
+      "clean_runs": 8,
+      "radar_scores": {
+        "correctness": 99.4,
+        "requirements": 94.4,
+        "integration": 91.7,
+        "efficiency": 26.7,
+        "discipline": 44.4
+      }
+    },
+    "glm-5.4-low": {
+      "label": "GLM 5.4 (low)",
+      "color": "#7ad9cf",
+      "runs": 18,
+      "median_calls": 6.0,
+      "natural_finishes": 18,
+      "hidden_passed": 577,
+      "hidden_executed": 585,
+      "requirement_runs": 13,
+      "integration_runs": 6,
+      "integration_attempts": 12,
+      "clean_runs": 18,
+      "radar_scores": {
+        "correctness": 98.6,
+        "requirements": 72.2,
+        "integration": 50.0,
+        "efficiency": 90.0,
+        "discipline": 100.0
       }
     },
     "amazon-ergo": {

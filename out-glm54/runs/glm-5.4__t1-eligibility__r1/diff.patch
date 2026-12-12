@@ -1,0 +1,146 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_eligibility.py b/tests/test_eligibility.py
+--- a/tests/test_eligibility.py	2026-11-13 14:56:26
++++ b/tests/test_eligibility.py	2026-12-12 00:35:58
+@@ -38,6 +38,30 @@
+     }
+ 
+ 
++def test_consent_signed_before_valid_from_is_missing_even_with_right_version():
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2", "signed_on": "2023-12-31"}]
++
++    result = evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
++
++    assert result == {
++        "eligible": False,
++        "reasons": ["CONSENT_MISSING"],
++        "consent_version": "v2",
++    }
++
++
++def test_future_consent_is_ignored_and_returns_no_version():
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2", "signed_on": "2024-06-16"}]
++
++    assert evaluate_subject(subject, make_protocol(), date(2024, 6, 15)) == {
++        "eligible": False,
++        "reasons": ["CONSENT_MISSING"],
++        "consent_version": None,
++    }
++
++
+ def test_reason_order_and_retired_wrong_consent_version():
+     protocol = make_protocol()
+     subject = make_subject()
+@@ -65,6 +89,29 @@
+     }
+ 
+ 
++def test_all_reason_codes_follow_the_documented_order():
++    protocol = make_protocol()
++    subject = make_subject()
++    subject.update(
++        birth_date="2015-01-01",
++        consents=[],
++        flags=["PRIOR", "UNKNOWN", "DO_NOT_ENROLL"],
++        labs={"A": 0, "Z": 21},
++    )
++
++    result = evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    assert result["reasons"] == [
++        "CONSENT_MISSING",
++        "AGE_BELOW_MIN",
++        "EXCLUSION_DO_NOT_ENROLL",
++        "EXCLUSION_PRIOR",
++        "LAB_A_LOW",
++        "LAB_Z_HIGH",
++    ]
++    assert result["consent_version"] is None
++
++
+ def test_leap_day_birthday_is_computed_on_the_evaluation_date():
+     protocol = make_protocol()
+     protocol.update(min_age=24, max_age=24, labs={}, exclusions=[])
+@@ -82,6 +129,24 @@
+     assert on_birthday["eligible"] is True
+ 
+ 
++def test_leap_day_birthday_on_feb_28_of_non_leap_year_is_not_yet_birthday():
++    protocol = make_protocol()
++    protocol.update(
++        min_age=18, max_age=18, consent_valid_from="2017-01-01", labs={}, exclusions=[]
++    )
++    subject = make_subject()
++    subject.update(
++        birth_date="2000-02-29",
++        consents=[{"version": "v2", "signed_on": "2018-01-01"}],
++        labs={},
++    )
++
++    assert evaluate_subject(subject, protocol, date(2018, 2, 28))["reasons"] == [
++        "AGE_BELOW_MIN"
++    ]
++    assert evaluate_subject(subject, protocol, date(2018, 3, 1))["eligible"] is True
++
++
+ def test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():
+     subject = make_subject()
+     subject["consents"] = [
+@@ -109,3 +174,56 @@
+ 
+     with pytest.raises(ValueError, match="on"):
+         evaluate_subject(make_subject(), make_protocol(), "2024-06-15")
++
++
++def test_missing_or_malformed_subject_fields_raise_field_naming_value_errors():
++    protocol = make_protocol()
++
++    subject = make_subject()
++    del subject["consents"]
++    with pytest.raises(ValueError, match="consents"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2"}]
++    with pytest.raises(ValueError, match="signed_on"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    subject = make_subject()
++    subject["flags"] = "DO_NOT_ENROLL"
++    with pytest.raises(ValueError, match="flags"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    subject = make_subject()
++    subject["labs"] = {"A": "2", "Z": 15}
++    with pytest.raises(ValueError, match=r"labs\.A"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++
++def test_missing_or_malformed_protocol_fields_raise_field_naming_value_errors():
++    subject = make_subject()
++
++    protocol = make_protocol()
++    del protocol["required_consent_version"]
++    with pytest.raises(ValueError, match="required_consent_version"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["consent_valid_from"] = "2024-13-01"
++    with pytest.raises(ValueError, match="consent_valid_from"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["labs"] = {"A": [3, 1]}
++    with pytest.raises(ValueError, match=r"labs\.A"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["exclusions"] = "DO_NOT_ENROLL"
++    with pytest.raises(ValueError, match="exclusions"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["min_age"] = 31
++    with pytest.raises(ValueError, match="min_age"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))

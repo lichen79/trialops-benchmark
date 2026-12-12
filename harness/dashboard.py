@@ -33,8 +33,10 @@ sys.path.insert(0, str(HERE))
 
 from meter import BUDGET_USD, HARD_STOP_USD  # noqa: E402
 
-DEFAULT_MODELS = ["kimi-k3.1-pro", "glm-5.3", "amazon-ergo", "claude-opus-5.5", "claude-fable-5-2"]
+DEFAULT_MODELS = ["kimi-k3.1-pro", "glm-5.3", "glm-5.4", "glm-5.4-low", "amazon-ergo", "claude-opus-5.5",
+                  "claude-fable-5-2"]
 OPEN_WEIGHTS = {"kimi-k3.1-pro", "glm-5.3", "amazon-ergo"}
+PROPRIETARY_MODELS = {"claude-opus-5.5", "claude-fable-5-2"}
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -149,7 +151,7 @@ def build_state(out: Path, models: list[str], tasks: list[str], reps: int) -> di
                 usage[k] += v or 0
         usd_finished = sum(r.get("usd", 0.0) for r in rs)
         model_stats[m] = {
-            "open_weights": m in OPEN_WEIGHTS,
+            "open_weights": True if m in OPEN_WEIGHTS else False if m in PROPRIETARY_MODELS else None,
             "done": len(rs), "passed": len(passed),
             "pass_rate": round(len(passed) / len(rs), 4) if rs else None,
             "running": sum(1 for rid in running if rid.startswith(m + "__")),
@@ -331,7 +333,9 @@ function render(s){
     const card=el('div','card');
     const head=el('div','cardhead');
     head.append(el('span','name',m));
-    head.append(el('span','badge '+(v.open_weights?'open':''), v.open_weights?'open weights':'proprietary'));
+    const weights = v.open_weights === true ? ['open','open weights'] :
+                    v.open_weights === false ? ['','proprietary'] : ['','weights unverified'];
+    head.append(el('span','badge '+weights[0], weights[1]));
     card.append(head);
     const big=el('div','big');
     const cls = v.done>0 ? (v.passed===v.done?'ok':'bad') : '';

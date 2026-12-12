@@ -1,0 +1,244 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance_extra.py b/tests/test_governance_extra.py
+--- a/tests/test_governance_extra.py	1970-01-01 01:00:00
++++ b/tests/test_governance_extra.py	2026-12-12 01:03:54
+@@ -0,0 +1,205 @@
++"""Extended edge-case coverage for the synthetic data-reuse workflow."""
++
++from copy import deepcopy
++from datetime import datetime, timedelta, timezone
++
++import pytest
++
++from trialops.governance import apply_reuse_action
++
++
++NOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)
++FIELDS = ["pseudonym", "country", "birth_year", "visits"]
++
++
++def request(status="draft", **changes):
++    purpose = changes.get("purpose", "synthetic methods research")
++    value = {
++        "id": "reuse-001",
++        "requester": "alice",
++        "reviewer": "bob",
++        "purpose": purpose,
++        "status": status,
++        "retention_until": "2025-06-30",
++        "privacy_plan": {
++            "algorithm": "hmac-sha256",
++            "domain": purpose,
++            "fields": list(FIELDS),
++        },
++        "metadata": {"representative": True, "complete": True, "quality_score": 0.95},
++        "history": [],
++    }
++    value.update(changes)
++    return value
++
++
++def ok_executor(approved):
++    return {"receipt": "r"}
++
++
++def test_non_utc_now_is_normalized():
++    zone = timezone(timedelta(hours=5, minutes=30))
++    local = datetime(2025, 1, 1, 17, 30, tzinfo=zone)
++    out = apply_reuse_action(request(), "submit", "alice", local)
++    assert out["history"][-1]["at"] == "2025-01-01T12:00:00Z"
++
++
++def test_wrong_privacy_plan_domain_and_fields_rejected():
++    plan = request("submitted")
++    plan["privacy_plan"]["domain"] = "other purpose"
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(plan, "approve", "bob", NOW)
++
++    fields = request("submitted")
++    fields["privacy_plan"]["fields"] = ["pseudonym"]
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(fields, "approve", "bob", NOW)
++
++    legacy = request("submitted", pseudonymized=True)
++    del legacy["privacy_plan"]
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(legacy, "approve", "bob", NOW)
++
++
++def test_boolean_quality_score_is_not_accepted():
++    candidate = request("submitted")
++    candidate["metadata"]["quality_score"] = True
++    with pytest.raises(ValueError, match="METADATA_REQUIRED"):
++        apply_reuse_action(candidate, "approve", "bob", NOW)
++
++
++def test_execute_failure_paths_never_call_executor_and_are_atomic():
++    calls = []
++
++    def executor(approved):
++        calls.append(approved)
++        return {}
++
++    stale = request("approved", approval_expires_on="2024-12-31")
++    snapshot = deepcopy(stale)
++    with pytest.raises(ValueError, match="APPROVAL_EXPIRED"):
++        apply_reuse_action(stale, "execute", "alice", NOW, executor)
++    assert stale == snapshot and calls == []
++
++    bad_plan = request("approved", approval_expires_on="2025-02-01")
++    bad_plan["privacy_plan"]["algorithm"] = "md5"
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(bad_plan, "execute", "alice", NOW, executor)
++    assert calls == []
++
++    retained = request("approved", approval_expires_on="2025-02-01")
++    retained["retention_until"] = "2024-12-31"
++    with pytest.raises(ValueError, match="RETENTION_EXPIRED"):
++        apply_reuse_action(retained, "execute", "alice", NOW, executor)
++    assert calls == []
++
++
++def test_repeated_execution_is_invalid_state_without_second_call():
++    calls = []
++
++    def executor(approved):
++        calls.append(approved)
++        return {"rows": 1}
++
++    executed = apply_reuse_action(
++        request("approved", approval_expires_on="2025-02-01"),
++        "execute",
++        "alice",
++        NOW,
++        executor,
++    )
++    assert executed["status"] == "executed"
++    snapshot = deepcopy(executed)
++    with pytest.raises(ValueError, match="INVALID_STATE"):
++        apply_reuse_action(executed, "execute", "alice", NOW, executor)
++    assert len(calls) == 1
++    assert executed == snapshot
++
++
++def test_executor_mutation_cannot_leak_into_result():
++    def executor(approved):
++        approved["metadata"]["quality_score"] = 0
++        approved["history"].append({"action": "fake"})
++        approved["privacy_plan"]["fields"].append("leak")
++        return {"rows": approved["metadata"]["quality_score"]}
++
++    approved = request("approved", approval_expires_on="2025-02-01")
++    executed = apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    assert executed["metadata"]["quality_score"] == 0.95
++    assert executed["privacy_plan"]["fields"] == FIELDS
++    assert [entry["action"] for entry in executed["history"]] == ["execute"]
++    assert approved["status"] == "approved"
++
++
++def test_failed_executor_leaves_caller_untouched_and_history_unchanged():
++    approved = request(
++        "approved",
++        approval_expires_on="2025-02-01",
++        history=[{"action": "approve", "actor": "bob", "at": "2025-01-01T12:00:00Z"}],
++    )
++    snapshot = deepcopy(approved)
++
++    def executor(approved_request):
++        raise RuntimeError("boom")
++
++    with pytest.raises(ValueError, match="EXECUTION_FAILED"):
++        apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    assert approved == snapshot
++    assert [entry["action"] for entry in approved["history"]] == ["approve"]
++
++
++def test_history_preserves_existing_entries_and_chronology():
++    existing = [{"action": "imported", "actor": "system", "at": "2024-12-01T00:00:00Z"}]
++    candidate = request(history=deepcopy(existing))
++    submitted = apply_reuse_action(candidate, "submit", "alice", NOW)
++    approved = apply_reuse_action(submitted, "approve", "bob", NOW + timedelta(days=1))
++    executed = apply_reuse_action(
++        approved, "execute", "alice", NOW + timedelta(days=2), ok_executor
++    )
++    assert [entry["action"] for entry in executed["history"]] == [
++        "imported",
++        "submit",
++        "approve",
++        "execute",
++    ]
++    assert [entry["at"] for entry in executed["history"][1:]] == [
++        "2025-01-01T12:00:00Z",
++        "2025-01-02T12:00:00Z",
++        "2025-01-03T12:00:00Z",
++    ]
++    assert candidate["history"] == existing
++
++
++def test_reject_and_expire_paths():
++    rejected = apply_reuse_action(request("submitted"), "reject", "bob", NOW)
++    assert rejected["status"] == "rejected"
++    assert rejected["history"][-1] == {
++        "action": "reject",
++        "actor": "bob",
++        "at": "2025-01-01T12:00:00Z",
++    }
++    with pytest.raises(ValueError, match="INVALID_STATE"):
++        apply_reuse_action(rejected, "approve", "bob", NOW)
++
++    executed_like = request("executed", approval_expires_on="2025-02-01")
++    with pytest.raises(ValueError, match="INVALID_STATE"):
++        apply_reuse_action(executed_like, "expire", "system", NOW)
++
++
++def test_executor_must_return_a_dict():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    snapshot = deepcopy(approved)
++
++    def bad_executor(approved_request):
++        return ["not", "a", "dict"]
++
++    with pytest.raises(ValueError, match="EXECUTION_FAILED"):
++        apply_reuse_action(approved, "execute", "alice", NOW, bad_executor)
++    assert approved == snapshot
++
++
++def test_metadata_missing_or_not_mapping():
++    with pytest.raises(ValueError, match="METADATA_REQUIRED"):
++        apply_reuse_action(request("submitted", metadata=None), "approve", "bob", NOW)
++    with pytest.raises(ValueError, match="METADATA_REQUIRED"):
++        apply_reuse_action(request("submitted", metadata=[]), "approve", "bob", NOW)
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/governance.py b/trialops/governance.py
+--- a/trialops/governance.py	2026-11-13 14:56:35
++++ b/trialops/governance.py	2026-12-12 01:04:53
+@@ -92,16 +92,28 @@
+     now: datetime,
+     executor=None,
+ ) -> dict[str, object]:
+-    """Apply one action to a deep copy of a synthetic reuse request."""
+-    if not isinstance(request, dict):
++    """Apply one action to a deep copy of a synthetic reuse request.
++
++    The caller's mapping is never mutated: every action operates on a deep
++    copy and only a fully successful action returns a mutated result, so a
++    rejected action leaves no partial state or history entry behind. The
++    optional ``executor`` is invoked exactly once, with its own deep copy of
++    the approved request, and its returned dict is stored as
++    ``execution_result``; a failing executor raises ``EXECUTION_FAILED``
++    without ever reporting the request as executed.
++    """
++    if not isinstance(request, Mapping):
+         raise TypeError("request must be a dict")
+-    result = copy.deepcopy(request)
++    result = copy.deepcopy(dict(request))
+     if not isinstance(action, str) or action not in _ACTIONS:
+         raise ValueError("INVALID_ACTION")
+     now_utc = _aware_utc(now)
+     history = result.get("history")
+     if not isinstance(history, list):
+         raise ValueError("INVALID_STATE")
++
++    # All checks that can reject the action run before any mutation, so a
++    # failure never leaves a partially updated request or a history entry.
+ 
+     if action == "submit":
+         _require_actor(actor, result.get("requester"), "REQUESTER_REQUIRED")

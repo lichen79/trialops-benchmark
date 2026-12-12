@@ -1,0 +1,20 @@
+01:12:20 start: meter $0.00 (hard stop $90.0)
+01:12:25 glm-5.4-low__t1-eligibility__r2: PASS stop=finish calls=4 fmt=0 api_err=0 $0.009 5s hidden 19/19 | meter $0.03
+01:12:25 glm-5.4-low__t1-eligibility__r1: PASS stop=finish calls=5 fmt=0 api_err=0 $0.011 5s hidden 19/19 | meter $0.03
+01:12:27 glm-5.4-low__t1-eligibility__r3: PASS stop=finish calls=4 fmt=0 api_err=0 $0.014 6s hidden 19/19 | meter $0.04
+01:12:58 glm-5.4-low__t2-privacy__r3: PASS stop=finish calls=7 fmt=0 api_err=0 $0.033 31s hidden 33/33 | meter $0.14
+01:12:58 glm-5.4-low__t2-privacy__r1: PASS stop=finish calls=9 fmt=0 api_err=0 $0.033 32s hidden 33/33 | meter $0.14
+01:13:07 glm-5.4-low__t2-privacy__r2: PASS stop=finish calls=14 fmt=0 api_err=0 $0.058 41s hidden 33/33 | meter $0.18
+01:13:15 glm-5.4-low__t3-audit__r3: fail stop=finish calls=7 fmt=0 api_err=0 $0.020 17s hidden 56/57 | meter $0.20
+01:13:18 glm-5.4-low__t3-audit__r1: fail stop=finish calls=8 fmt=0 api_err=0 $0.021 19s hidden 56/57 | meter $0.21
+01:13:31 glm-5.4-low__t3-audit__r2: fail stop=finish calls=12 fmt=0 api_err=0 $0.028 24s hidden 56/57 | meter $0.26
+01:13:46 glm-5.4-low__t4-scheduling__r1: fail stop=finish calls=9 fmt=0 api_err=0 $0.032 28s hidden 25/26 | meter $0.31
+01:13:51 glm-5.4-low__t4-scheduling__r3: fail stop=finish calls=15 fmt=0 api_err=0 $0.054 35s hidden 25/26 | meter $0.33
+01:13:56 glm-5.4-low__t5-safety__r3: PASS stop=finish calls=4 fmt=0 api_err=0 $0.006 4s hidden 15/15 | meter $0.34
+01:14:02 glm-5.4-low__t6-governance__r3: PASS stop=finish calls=5 fmt=0 api_err=0 $0.011 6s hidden 45/45 | meter $0.37
+01:14:03 glm-5.4-low__t5-safety__r1: PASS stop=finish calls=5 fmt=0 api_err=0 $0.017 16s hidden 15/15 | meter $0.38
+01:14:05 glm-5.4-low__t4-scheduling__r2: fail stop=finish calls=13 fmt=0 api_err=0 $0.032 33s hidden 23/26 | meter $0.38
+01:14:10 glm-5.4-low__t5-safety__r2: PASS stop=finish calls=4 fmt=0 api_err=0 $0.005 4s hidden 15/15 | meter $0.39
+01:14:11 glm-5.4-low__t6-governance__r1: PASS stop=finish calls=5 fmt=0 api_err=0 $0.011 8s hidden 45/45 | meter $0.40
+01:14:15 glm-5.4-low__t6-governance__r2: PASS stop=finish calls=5 fmt=0 api_err=0 $0.005 5s hidden 45/45 | meter $0.40
+01:14:15 done: meter $0.40

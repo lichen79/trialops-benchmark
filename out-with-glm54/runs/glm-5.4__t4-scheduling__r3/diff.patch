@@ -1,0 +1,610 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/manual_check.py b/manual_check.py
+--- a/manual_check.py	1970-01-01 01:00:00
++++ b/manual_check.py	2026-12-12 00:49:56
+@@ -0,0 +1,95 @@
++from datetime import date, timedelta
++from zoneinfo import ZoneInfo
++
++from trialops.scheduling import book_subject_visits, plan_visits
++
++# Nominal candidate that cannot take a slot; ensure 366-day window boundary.
++closed = {date(2024, 1, 10) + timedelta(days=days) for days in range(366)}
++capacity = {date(2024, 1, 10): 1}
++try:
++    plan_visits(
++        first_day=date(2024, 1, 10),
++        offsets_months=[0],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        closed_days=closed,
++        capacity=capacity,
++    )
++except ValueError as exc:
++    print("366-day closure ->", exc)
++
++# Exactly 366 days closed, day 367 open -> schedulable.
++closed = {date(2024, 1, 10) + timedelta(days=days) for days in range(366)}
++closed.discard(date(2025, 1, 10))
++[visit] = plan_visits(
++    first_day=date(2024, 1, 10),
++    offsets_months=[0],
++    hour=9,
++    minute=0,
++    timezone="America/New_York",
++    closed_days=closed,
++)
++print("boundary visit:", visit)
++
++# Date overflow.
++try:
++    plan_visits(
++        first_day=date(9999, 12, 1),
++        offsets_months=[0],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        closed_days={date(9999, 12, 1) + timedelta(days=days) for days in range(31)},
++    )
++except ValueError as exc:
++    print("overflow ->", exc)
++
++# Paris fall-back ambiguous time: fold=0 (CEST, +02:00).
++[visit] = plan_visits(
++    first_day=date(2024, 10, 27),
++    offsets_months=[0],
++    hour=2,
++    minute=30,
++    timezone="Europe/Paris",
++)
++print("Paris fall back:", visit)
++
++# Capacity is validated.
++try:
++    plan_visits(
++        first_day=date(2024, 1, 1),
++        offsets_months=[0],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        capacity={date(2024, 1, 1): -1},
++    )
++except ValueError as exc:
++    print("negative capacity ->", exc)
++
++# Empty offsets returns empty plan without mutating capacity.
++capacity = {date(2024, 1, 1): 3}
++assert plan_visits(
++    first_day=date(2024, 1, 1),
++    offsets_months=[],
++    hour=9,
++    minute=0,
++    timezone="America/New_York",
++    capacity=capacity,
++) == []
++assert capacity == {date(2024, 1, 1): 3}
++
++# Invalid zone handling.
++try:
++    plan_visits(
++        first_day=date(2024, 1, 1),
++        offsets_months=[0],
++        hour=9,
++        minute=0,
++        timezone="Mars/Olympus_Mons",
++    )
++except ValueError as exc:
++    print("invalid zone ->", exc)
++
++print("zoneinfo ok:", ZoneInfo("America/New_York"))
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_manual_tmp.py b/tests/test_manual_tmp.py
+--- a/tests/test_manual_tmp.py	1970-01-01 01:00:00
++++ b/tests/test_manual_tmp.py	2026-12-12 00:50:18
+@@ -0,0 +1,121 @@
++from datetime import date, timedelta
++
++import pytest
++
++from trialops.scheduling import book_subject_visits, plan_visits
++
++
++def test_366_day_closure_is_unschedulable():
++    closed = {date(2024, 1, 10) + timedelta(days=days) for days in range(367)}
++    with pytest.raises(ValueError, match="UNSCHEDULABLE"):
++        plan_visits(
++            first_day=date(2024, 1, 10),
++            offsets_months=[0],
++            hour=9,
++            minute=0,
++            timezone="America/New_York",
++            closed_days=closed,
++        )
++
++
++def test_boundary_day_367_is_schedulable():
++    closed = {date(2024, 1, 10) + timedelta(days=days) for days in range(367)}
++    closed.discard(date(2025, 1, 10))
++    [visit] = plan_visits(
++        first_day=date(2024, 1, 10),
++        offsets_months=[0],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        closed_days=closed,
++    )
++    assert visit["local"].startswith("2025-01-10T09:00:00")
++
++
++def test_date_overflow_is_unschedulable():
++    with pytest.raises(ValueError, match="UNSCHEDULABLE"):
++        plan_visits(
++            first_day=date(9999, 12, 1),
++            offsets_months=[0],
++            hour=9,
++            minute=0,
++            timezone="America/New_York",
++            closed_days={
++                date(9999, 12, 1) + timedelta(days=days) for days in range(31)
++            },
++        )
++
++
++def test_paris_fall_back_uses_fold_zero():
++    [visit] = plan_visits(
++        first_day=date(2024, 10, 27),
++        offsets_months=[0],
++        hour=2,
++        minute=30,
++        timezone="Europe/Paris",
++    )
++    assert visit["local"] == "2024-10-27T02:30:00+02:00"
++    assert visit["utc"] == "2024-10-27T00:30:00Z"
++
++
++def test_negative_capacity_is_rejected():
++    with pytest.raises(ValueError, match="INVALID_CAPACITY"):
++        plan_visits(
++            first_day=date(2024, 1, 1),
++            offsets_months=[0],
++            hour=9,
++            minute=0,
++            timezone="America/New_York",
++            capacity={date(2024, 1, 1): -1},
++        )
++
++
++def test_empty_offsets_returns_empty_plan_without_mutation():
++    capacity = {date(2024, 1, 1): 3}
++    assert plan_visits(
++        first_day=date(2024, 1, 1),
++        offsets_months=[],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        capacity=capacity,
++    ) == []
++    assert capacity == {date(2024, 1, 1): 3}
++
++
++def test_invalid_zone_is_rejected():
++    with pytest.raises(ValueError, match="INVALID_TIMEZONE"):
++        plan_visits(
++            first_day=date(2024, 1, 1),
++            offsets_months=[0],
++            hour=9,
++            minute=0,
++            timezone="Mars/Olympus_Mons",
++        )
++
++
++def test_non_mapping_capacity_is_rejected_by_booking():
++    with pytest.raises(TypeError):
++        book_subject_visits(
++            {
++                "birth_date": "2000-06-15",
++                "consents": [{"version": "v2", "signed_on": "2024-06-15"}],
++                "labs": {"A": 2, "Z": 15},
++                "flags": [],
++            },
++            {
++                "min_age": 18,
++                "max_age": 30,
++                "required_consent_version": "v2",
++                "consent_valid_from": "2024-01-01",
++                "labs": {"A": [1, 3], "Z": [10, 20]},
++                "exclusions": [],
++            },
++            on=date(2024, 6, 15),
++            first_day=date(2024, 1, 1),
++            offsets_months=[0],
++            hour=9,
++            minute=0,
++            timezone="America/New_York",
++            capacity=object(),
++        )
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_scheduling.py b/tests/test_scheduling.py
+--- a/tests/test_scheduling.py	2026-11-13 14:58:30
++++ b/tests/test_scheduling.py	2026-12-12 00:49:20
+@@ -2,7 +2,7 @@
+ 
+ import pytest
+ 
+-from trialops.scheduling import plan_visits
++from trialops.scheduling import book_subject_visits, plan_visits
+ 
+ 
+ def test_month_end_targets_use_the_original_day_and_leap_year():
+@@ -133,3 +133,296 @@
+             capacity=capacity,
+         )
+     assert capacity == {date(2024, 1, 1): 1}
++
++
++def test_capacity_boundaries_and_zero_remaining_slots():
++    # February 29th through March 30th are closed, so both monthly candidates
++    # funnel onto March 31st and compete for its remaining slots.
++    closed = {date(2024, 2, 29) + timedelta(days=days) for days in range(31)}
++
++    def plan(slots):
++        capacity = {date(2024, 3, 31): slots}
++        visits = plan_visits(
++            first_day=date(2024, 1, 31),
++            offsets_months=[1, 2],
++            hour=8,
++            minute=15,
++            timezone="America/New_York",
++            closed_days=closed,
++            capacity=capacity,
++        )
++        assert capacity == {date(2024, 3, 31): slots}
++        return [visit["local"][:10] for visit in visits]
++
++    assert plan(2) == ["2024-03-31", "2024-03-31"]
++    assert plan(1) == ["2024-03-31", "2024-04-01"]
++    assert plan(0) == ["2024-04-01", "2024-04-01"]
++
++
++def test_closed_day_search_ignores_unlisted_dates_and_preserves_wall_time():
++    closed = {date(2024, 3, 8), date(2024, 3, 9)}
++
++    [visit] = plan_visits(
++        first_day=date(2024, 3, 8),
++        offsets_months=[0],
++        hour=2,
++        minute=30,
++        timezone="America/New_York",
++        closed_days=closed,
++    )
++
++    assert visit["local"] == "2024-03-10T03:30:00-04:00"
++    assert visit["utc"] == "2024-03-10T07:30:00Z"
++
++
++def _make_subject(**overrides):
++    subject = {
++        "birth_date": "2000-06-15",
++        "consents": [{"version": "v2", "signed_on": "2024-06-15"}],
++        "labs": {"A": 2, "Z": 15},
++        "flags": [],
++    }
++    subject.update(overrides)
++    return subject
++
++
++def _make_protocol():
++    return {
++        "min_age": 18,
++        "max_age": 30,
++        "required_consent_version": "v2",
++        "consent_valid_from": "2024-01-01",
++        "labs": {"A": [1, 3], "Z": [10, 20]},
++        "exclusions": ["DO_NOT_ENROLL", "PRIOR"],
++    }
++
++
++def test_booking_decrements_only_listed_dates_and_returns_the_plan():
++    capacity = {date(2024, 1, 10): 1}
++    protocol = _make_protocol()
++
++    visits = book_subject_visits(
++        _make_subject(),
++        protocol,
++        on=date(2024, 6, 15),
++        first_day=date(2024, 1, 10),
++        offsets_months=[0, 1],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        capacity=capacity,
++    )
++
++    assert [visit["local"][:10] for visit in visits] == [
++        "2024-01-10",
++        "2024-02-10",
++    ]
++    # The listed date is decremented; the unlisted one is never inserted.
++    assert capacity == {date(2024, 1, 10): 0}
++
++
++def test_sequential_bookings_compete_for_remaining_slots():
++    capacity = {date(2024, 1, 10): 2, date(2024, 2, 10): 1}
++    protocol = _make_protocol()
++    subject = _make_subject()
++
++    first = book_subject_visits(
++        subject,
++        protocol,
++        on=date(2024, 6, 15),
++        first_day=date(2024, 1, 10),
++        offsets_months=[0, 1],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        capacity=capacity,
++    )
++    assert capacity == {date(2024, 1, 10): 1, date(2024, 2, 10): 0}
++
++    second = book_subject_visits(
++        subject,
++        protocol,
++        on=date(2024, 6, 15),
++        first_day=date(2024, 1, 10),
++        offsets_months=[0, 1],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        capacity=capacity,
++    )
++    # 2024-02-10 is exhausted, so the second visit moves to the next day,
++    # which is unlisted and therefore unconstrained.
++    assert [visit["local"][:10] for visit in second] == [
++        "2024-01-10",
++        "2024-02-11",
++    ]
++    assert capacity == {date(2024, 1, 10): 0, date(2024, 2, 10): 0}
++    assert first[0]["local"] == second[0]["local"]
++
++
++def test_later_visit_failure_rolls_back_earlier_reservations():
++    capacity = {date(2024, 1, 10): 2, date(2024, 2, 10): 1}
++    protocol = _make_protocol()
++    subject = _make_subject()
++    arguments = dict(
++        on=date(2024, 6, 15),
++        first_day=date(2024, 1, 10),
++        offsets_months=[0, 1],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        capacity=capacity,
++    )
++
++    book_subject_visits(subject, protocol, **arguments)
++    assert capacity == {date(2024, 1, 10): 1, date(2024, 2, 10): 0}
++
++    # The first visit still fits, but every day from the second nominal
++    # candidate onward is closed, so the whole plan must be abandoned.
++    closed = {date(2024, 2, 10) + timedelta(days=days) for days in range(367)}
++    with pytest.raises(ValueError, match="UNSCHEDULABLE"):
++        book_subject_visits(
++            subject, protocol, **arguments, closed_days=closed
++        )
++
++    assert capacity == {date(2024, 1, 10): 1, date(2024, 2, 10): 0}
++
++
++def test_ineligible_subject_does_not_change_capacity():
++    capacity = {date(2024, 1, 10): 1}
++
++    with pytest.raises(ValueError, match="INELIGIBLE:LAB_A_LOW"):
++        book_subject_visits(
++            _make_subject(labs={"A": 0.5, "Z": 15}),
++            _make_protocol(),
++            on=date(2024, 6, 15),
++            first_day=date(2024, 1, 10),
++            offsets_months=[0],
++            hour=9,
++            minute=0,
++            timezone="America/New_York",
++            capacity=capacity,
++        )
++
++    assert capacity == {date(2024, 1, 10): 1}
++
++
++def test_ineligible_reasons_are_reported_in_protocol_order():
++    subject = _make_subject(
++        birth_date="1970-01-01",
++        consents=[{"version": "v1", "signed_on": "2023-12-31"}],
++        flags=["PRIOR", "DO_NOT_ENROLL"],
++        labs={"A": 0, "Z": 21},
++    )
++
++    with pytest.raises(ValueError) as excinfo:
++        book_subject_visits(
++            subject,
++            _make_protocol(),
++            on=date(2024, 6, 15),
++            first_day=date(2024, 1, 10),
++            offsets_months=[0],
++            hour=9,
++            minute=0,
++            timezone="America/New_York",
++            capacity={},
++        )
++
++    assert str(excinfo.value) == (
++        "INELIGIBLE:CONSENT_MISSING,CONSENT_VERSION,AGE_ABOVE_MAX,"
++        "EXCLUSION_DO_NOT_ENROLL,EXCLUSION_PRIOR,LAB_A_LOW,LAB_Z_HIGH"
++    )
++
++
++def test_failed_plan_leaves_capacity_exactly_unchanged():
++    capacity = {date(2024, 1, 10): 1}
++    closed = {date(2024, 2, 10) + timedelta(days=days) for days in range(367)}
++
++    with pytest.raises(ValueError, match="UNSCHEDULABLE"):
++        book_subject_visits(
++            _make_subject(),
++            _make_protocol(),
++            on=date(2024, 6, 15),
++            first_day=date(2024, 1, 10),
++            offsets_months=[0, 1],
++            hour=9,
++            minute=0,
++            timezone="America/New_York",
++            capacity=capacity,
++            closed_days=closed,
++        )
++
++    assert capacity == {date(2024, 1, 10): 1}
++
++
++def test_booking_preserves_dst_and_month_end_behaviour():
++    capacity = {date(2024, 3, 31): 1}
++
++    visits = book_subject_visits(
++        _make_subject(),
++        _make_protocol(),
++        on=date(2024, 6, 15),
++        first_day=date(2023, 1, 31),
++        offsets_months=[14, 15],
++        hour=2,
++        minute=30,
++        timezone="Europe/Paris",
++        capacity=capacity,
++    )
++
++    assert [visit["local"] for visit in visits] == [
++        "2024-03-31T03:30:00+02:00",
++        "2024-04-30T02:30:00+02:00",
++    ]
++    assert [visit["utc"] for visit in visits] == [
++        "2024-03-31T01:30:00Z",
++        "2024-04-30T00:30:00Z",
++    ]
++    assert capacity == {date(2024, 3, 31): 0}
++
++
++def test_month_end_clamping_uses_original_day_not_a_previous_visit():
++    visits = plan_visits(
++        first_day=date(2024, 1, 31),
++        offsets_months=[1, 2, 3],
++        hour=12,
++        minute=0,
++        timezone="America/New_York",
++        closed_days={date(2024, 2, 29)},
++    )
++
++    # January 31st clamps per target month; the March candidate is still
++    # derived from the original day even though February was rescheduled.
++    assert [visit["local"][:10] for visit in visits] == [
++        "2024-03-01",
++        "2024-03-31",
++        "2024-04-30",
++    ]
++
++
++def test_booking_does_not_mutate_subject_protocol_or_closed_days():
++    subject = _make_subject()
++    protocol = _make_protocol()
++    closed = {date(2024, 1, 10)}
++    closed_snapshot = set(closed)
++    subject_snapshot = dict(subject)
++    protocol_snapshot = dict(protocol)
++    capacity = {}
++
++    book_subject_visits(
++        subject,
++        protocol,
++        on=date(2024, 6, 15),
++        first_day=date(2024, 1, 10),
++        offsets_months=[0],
++        hour=9,
++        minute=0,
++        timezone="America/New_York",
++        capacity=capacity,
++        closed_days=closed,
++    )
++
++    assert subject == subject_snapshot
++    assert protocol == protocol_snapshot
++    assert closed == closed_snapshot
++    assert capacity == {}
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/scheduling.py b/trialops/scheduling.py
+--- a/trialops/scheduling.py	2026-11-13 20:17:29
++++ b/trialops/scheduling.py	2026-12-12 00:47:13
+@@ -5,8 +5,11 @@
+ import calendar
+ from collections.abc import Iterable, Mapping
+ from datetime import date, datetime, timedelta, timezone as datetime_timezone
++from typing import Any
+ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+ 
++from .eligibility import evaluate_subject
++
+ _ONE_DAY = timedelta(days=1)
+ _ZERO_DELTA = timedelta(0)
+ 
+@@ -143,6 +146,61 @@
+                 "utc": utc.isoformat(timespec="seconds").replace("+00:00", "Z"),
+             }
+         )
++
++    return visits
++
++
++def _visit_day(visit: Mapping[str, object]) -> date:
++    """Recover the scheduled calendar day from a planned visit."""
++
++    return date.fromisoformat(str(visit["local"])[:10])
++
++
++def book_subject_visits(
++    subject: Mapping[str, Any],
++    protocol: Mapping[str, Any],
++    *,
++    on: date,
++    first_day: date,
++    offsets_months: Iterable[int],
++    hour: int,
++    minute: int,
++    timezone: str,
++    capacity: Mapping[date, int],
++    closed_days: Iterable[date] | None = None,
++) -> list[dict[str, object]]:
++    """Plan visits for an eligible subject and commit their reservations.
++
++    Eligibility is evaluated first, so an ineligible subject never reaches the
++    planner and never touches the caller-owned ``capacity`` mapping. All
++    candidate generation, closure handling, DST resolution, argument
++    validation, and within-plan slot allocation are delegated to
++    :func:`plan_visits`, which mutates nothing. Only after a complete plan
++    exists are reservations committed, and only for dates that ``capacity``
++    already lists; unlisted dates stay unconstrained and are never inserted.
++    """
++
++    evaluation = evaluate_subject(subject, protocol, on)
++    if not evaluation["eligible"]:
++        raise ValueError("INELIGIBLE:" + ",".join(evaluation["reasons"]))
++
++    visits = plan_visits(
++        first_day=first_day,
++        offsets_months=offsets_months,
++        hour=hour,
++        minute=minute,
++        timezone=timezone,
++        closed_days=closed_days,
++        capacity=capacity,
++    )
++
++    # Commit only now that planning succeeded in full: every reservation below
++    # was already accounted for by the planner's private allocation, so no
++    # decrement can drop a listed date below zero.
++    for visit in visits:
++        visit_day = _visit_day(visit)
++        if visit_day in capacity:
++            capacity[visit_day] -= 1
+ 
+     return visits
+ 

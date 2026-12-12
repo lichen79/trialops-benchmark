@@ -1,0 +1,482 @@
+[
+ {
+  "call": 1,
+  "t": 1.44,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_cf9a6a48087659329f1e1b285e2df5b4",
+    "name": "list_files",
+    "arguments": "{\"path\":\".\"}"
+   }
+  ],
+  "usage": {
+   "input": 1048,
+   "output": 26,
+   "reasoning": 11,
+   "cache_read": 1044,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 3.01,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d9a2906962df52a5b5565c3c5fefa07e",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/audit.py\"}"
+   },
+   {
+    "id": "call_276b7e3c7f6359709e7c7b39f2ddaeac",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_audit.py\"}"
+   },
+   {
+    "id": "call_93c908d334475bb4a403397223da66d6",
+    "name": "read_file",
+    "arguments": "{\"path\":\"README.md\"}"
+   }
+  ],
+  "usage": {
+   "input": 1191,
+   "output": 81,
+   "reasoning": 23,
+   "cache_read": 1187,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"A small tamper-evident chain for synthetic operational events.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\nfrom typing import Any\n\nGENESIS_HASH = \"0\" * 64\n\n_HASH_PATTERN = re.compile(r\"[0-9a-f]{64}\\Z\")\n_TIMESTAMP_PATTERN = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T\"\n    r\"([0-9]{2}):([0-9]{2}):([0-9]{2})Z\\Z\"\n)\n_REQUIRED_FIELDS = frozenset(\n    {\"sequence\", \"event_id\", \"actor\", \"action\", \"at\", \"payload\", \"previous_hash\"}\n)\n\n\ndef _canonical(value: Any) -> str:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef _valid_hash(value: Any) -> bool:\n    return isinstance(value, str) and _HASH_PATTERN.fullmatch(value) is not None\n\n\ndef _parse_timestamp(value: Any) -> datetime | None:\n    if not isinstance(value, str):\n        return None\n    match = _TIMESTAMP_PATTERN.fullmatch(value)\n    if match is None:\n        return None\n    try:\n        year, month, day, hour, minute, second = (\n            int(part) for part in match.groups()\n        )\n        return datetime(\n            year, month, day, hour, minute, second, tzinfo=timezone.utc\n        )\n    except (ValueError, OverflowError):\n        return None\n\n\ndef _utc_timestamp(value: Any) -> str:\n    if not isinstance(value, datetime):\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    try:\n        offset = value.utcoffset()\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at must be a timezone-aware datetime\") from None\n    if value.tzinfo is None or offset is None:\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    if value.microsecond:\n        raise ValueError(\"at must not contain microseconds\")\n    try:\n        normalized = value.astimezone(timezone.utc)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at cannot be normalized to UTC\") from None\n    return normalized.isoformat(timespec=\"seconds\").replace(\"+00:00\", \"Z\")\n\n\ndef _nonempty_string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\nclass AuditChain:\n    \"\"\"Maintain an append-only sequence whose record hashes are linkable.\"\"\"\n\n    def __init__(self) -> None:\n        self.previous_hash = GENESIS_HASH\n        self.records: list[dict[str, Any]] = []\n        self._event_ids: set[str] = set()\n\n\n    def head(self) -> str:\n        \"\"\"Return the current trusted head, or the genesis hash when empty.\"\"\"\n\n        return self.previous_hash\n\n    def append(\n        self,\n        *,\n        event_id: str,\n        actor: str,\n        action: str,\n        at: datetime,\n        payload: dict[str, Any],\n    ) -> dict[str, Any]:\n        \"\"\"Append and return one canonical, hashed audit record.\"\"\"\n\n        event_id = _nonempty_string(event_id, \"event_id\")\n        actor = _nonemp",
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\nimport hashlib\nimport json\n\nimport pytest\n\nfrom trialops.audit import AuditChain, GENESIS_HASH\n\n\nAT = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)\n\n\ndef append_event(chain, event_id=\"event-1\", at=AT, payload=None):\n    return chain.append(\n        event_id=event_id,\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=at,\n        payload={\"value\": 1} if payload is None else payload,\n    )\n\n\ndef rehash(record):\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    canonical = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    record[\"hash\"] = hashlib.sha256(canonical.encode(\"utf-8\")).hexdigest()\n    return record\n\n\ndef test_genesis_utc_normalization_and_canonical_payload_order():\n    chain = AuditChain()\n    assert chain.head() == GENESIS_HASH\n    offset_time = datetime(\n        2024, 6, 15, 14, 30, tzinfo=timezone(timedelta(hours=2))\n    )\n    record = chain.append(\n        event_id=\"event-1\",\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=offset_time,\n        payload={\"z\": 1, \"a\": {\"β\": 2, \"b\": 3}},\n    )\n\n    assert record[\"sequence\"] == 1\n    assert record[\"at\"] == \"2024-06-15T12:30:00Z\"\n    assert record[\"previous_hash\"] == GENESIS_HASH\n    assert chain.previous_hash == record[\"hash\"]\n    assert chain.head() == record[\"hash\"]\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    expected = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    assert record[\"hash\"] == hashlib.sha256(expected.encode(\"utf-8\")).hexdigest()\n    assert chain.verify(chain.records) == []\n\n\ndef test_payload_insertion_order_does_not_change_hash():\n    first = AuditChain()\n    second = AuditChain()\n    left = append_event(first, payload={\"a\": 1, \"b\": 2})\n    right = append_event(second, payload={\"b\": 2, \"a\": 1})\n\n    assert left[\"hash\"] == right[\"hash\"]\n\n\ndef test_tampering_and_sequence_gaps_are_detected():\n    chain = AuditChain()\n    append_event(chain)\n    append_event(chain, \"event-2\", AT + timedelta(seconds=1))\n\n    tampered = deepcopy(chain.records)\n    tampered[0][\"payload\"][\"value\"] = 99\n    assert \"BAD_HASH\" in chain.verify(tampered)\n\n    gapped = deepcopy(chain.records)\n    gapped[1][\"sequence\"] = 3\n    errors = chain.verify(gapped)\n    assert \"BAD_SEQUENCE\" in errors\n    assert \"BAD_HASH\" in errors\n\n\ndef test_replay_is_not_a_valid_extension():\n    chain = AuditChain()\n    record = append_event(chain)\n\n    errors = chain.verify([record, deepcopy(record)])\n\n    assert errors == [\n        \"BAD_PREVIOUS_HASH\",\n        \"BAD_SEQUENCE\",\n        \"DUPLICATE_EVENT_ID\",\n        \"NON_INCREASING_TIMESTAMP\",\n    ]\n\n\ndef test_append_validation_and_independent_chains():\n    first = AuditChain()\n    second = AuditChain()\n    ap",
+   "# trialops\n\nA standard-library Python package for synthetic clinical-trial operations. All subjects, events, and identifiers in tests are fictional. The rules are benchmark fixtures, not medical, legal, or regulatory guidance.\n\nJobs add eligibility evaluation, privacy-preserving export, audit chaining, timezone-safe scheduling, safety follow-up triage, and data-reuse governance. Hidden tests exercise boundary conditions and existing-suite compatibility.\n"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 12.45,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_613826b628f7532cadb75c32a92dda41",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"tests/test_audit.py -q\"}"
+   },
+   {
+    "id": "call_29ec1619337051cabf08cd134117fde2",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/__init__.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 4980,
+   "output": 3451,
+   "reasoning": 3408,
+   "cache_read": 1187,
+   "cache_write": 3789
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.......                                                                  [100%]\n",
+   "\"\"\"Synthetic trial-operations helpers used by the Bedrock coding benchmark.\"\"\"\n"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 20.67,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b6aa7c1c68145e5c995c5b9ed275f688",
+    "name": "read_file",
+    "arguments": "{\"path\":\"pyproject.toml\"}"
+   },
+   {
+    "id": "call_ee98781d49405a749d3bb2d3bafb4c12",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   }
+  ],
+  "usage": {
+   "input": 5068,
+   "output": 2829,
+   "reasoning": 2796,
+   "cache_read": 4976,
+   "cache_write": 88
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n",
+   "exit code 0\n...............................................                          [100%]\n"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 34.32,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_45bde7d3113952139bf4e7abbb33c677",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"trialops/audit.py\",\"old_string\":\"    @staticmethod\\n    def verify(\",\"new_string\":\"    @classmethod\\n    def from_records(\\n        cls,\\n        records: Any,\\n        *,\\n        expected_head: str,\\n        expected_length: int,\\n    ) -> \\\"AuditChain\\\":\\n        \\\"\\\"\\\"Restore an independently owned chain from a verified snapshot.\\\"\\\"\\\"\\n\\n        try:\\n            materialized = list(records)\\n        except (TypeError, ValueError):\\n            materialized = None\\n\\n        if materialized is None:\\n            errors = cls.verify(\\n                records,\\n                expected_head=expected_head,\\n                expected_length=expected_length,\\n            )\\n            raise ValueError(f\\\"INVALID_CHAIN:{','.join(sorted(errors))}\\\") from None\\n\\n        errors = cls.verify(\\n            materialized,\\n            expected_head=expected_head,\\n            expected_length=expected_length,\\n        )\\n        if errors:\\n            raise ValueError(f\\\"INVALID_CHAIN:{','.join(sorted(errors))}\\\") from None\\n\\n        restored = cls()\\n        restored.records = deepcopy(materialized)\\n        restored.previous_hash = (\\n            restored.records[-1][\\\"hash\\\"] if restored.records else GENESIS_HASH\\n        )\\n        restored._event_ids = {\\n            record[\\\"event_id\\\"] for record in restored.records\\n        }\\n        return restored\\n\\n    @staticmethod\\n    def verify(\"}"
+   }
+  ],
+  "usage": {
+   "input": 5217,
+   "output": 5233,
+   "reasoning": 4865,
+   "cache_read": 5064,
+   "cache_write": 149
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/audit.py"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 41.73,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_cecaa554836d5f659ee06affa9a10357",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q --disable-warnings\"}"
+   },
+   {
+    "id": "call_8da31b89859d5d00b568491a456cf34b",
+    "name": "list_files",
+    "arguments": "{\"path\":\"tests\"}"
+   }
+  ],
+  "usage": {
+   "input": 5603,
+   "output": 2451,
+   "reasoning": 2416,
+   "cache_read": 5213,
+   "cache_write": 386
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n",
+   "tests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py"
+  ]
+ },
+ {
+  "call": 7,
+  "t": 48.15,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b0079887b3f859f7a928f40af9d908bd",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/audit.py\",\"offset\":75,\"limit\":90}"
+   }
+  ],
+  "usage": {
+   "input": 5724,
+   "output": 1695,
+   "reasoning": 1665,
+   "cache_read": 5599,
+   "cache_write": 121
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"A small tamper-evident chain for synthetic operational events.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\nfrom typing import Any\n\nGENESIS_HASH = \"0\" * 64\n\n_HASH_PATTERN = re.compile(r\"[0-9a-f]{64}\\Z\")\n_TIMESTAMP_PATTERN = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T\"\n    r\"([0-9]{2}):([0-9]{2}):([0-9]{2})Z\\Z\"\n)\n_REQUIRED_FIELDS = frozenset(\n    {\"sequence\", \"event_id\", \"actor\", \"action\", \"at\", \"payload\", \"previous_hash\"}\n)\n\n\ndef _canonical(value: Any) -> str:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef _valid_hash(value: Any) -> bool:\n    return isinstance(value, str) and _HASH_PATTERN.fullmatch(value) is not None\n\n\ndef _parse_timestamp(value: Any) -> datetime | None:\n    if not isinstance(value, str):\n        return None\n    match = _TIMESTAMP_PATTERN.fullmatch(value)\n    if match is None:\n        return None\n    try:\n        year, month, day, hour, minute, second = (\n            int(part) for part in match.groups()\n        )\n        return datetime(\n            year, month, day, hour, minute, second, tzinfo=timezone.utc\n        )\n    except (ValueError, OverflowError):\n        return None\n\n\ndef _utc_timestamp(value: Any) -> str:\n    if not isinstance(value, datetime):\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    try:\n        offset = value.utcoffset()\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at must be a timezone-aware datetime\") from None\n    if value.tzinfo is None or offset is None:\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    if value.microsecond:\n        raise ValueError(\"at must not contain microseconds\")\n    try:\n        normalized = value.astimezone(timezone.utc)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at cannot be normalized to UTC\") from None\n    return normalized.isoformat(timespec=\"seconds\").replace(\"+00:00\", \"Z\")\n\n\ndef _nonempty_string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\nclass AuditChain:\n    \"\"\"Maintain an append-only sequence whose record hashes are linkable.\"\"\"\n\n    def __init__(self) -> None:\n        self.previous_hash = GENESIS_HASH\n        self.records: list[dict[str, Any]] = []\n        self._event_ids: set[str] = set()\n\n\n    def head(self) -> str:\n        \"\"\"Return the current trusted head, or the genesis hash when empty.\"\"\"\n\n        return self.previous_hash\n\n    def append(\n        self,\n        *,\n        event_id: str,\n        actor: str,\n        action: str,\n        at: datetime,\n        payload: dict[str, Any],\n    ) -> dict[str, Any]:\n        \"\"\"Append and return one canonical, hashed audit record.\"\"\"\n\n        event_id = _nonempty_string(event_id, \"event_id\")\n        actor = _nonemp"
+  ]
+ },
+ {
+  "call": 8,
+  "t": 65.29,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_55927abaf166552db37319209ca8b853",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"trialops/audit.py\",\"old_string\":\"        try:\\n            materialized = list(records)\\n        except (TypeError, ValueError):\\n            materialized = None\\n\\n        if materialized is None:\\n            errors = cls.verify(\\n                records,\\n                expected_head=expected_head,\\n                expected_length=expected_length,\\n            )\\n            raise ValueError(f\\\"INVALID_CHAIN:{','.join(sorted(errors))}\\\") from None\\n\\n        errors = cls.verify(\",\"new_string\":\"        try:\\n            materialized = list(records)\\n        except (TypeError, ValueError):\\n            # A source that cannot be materialized is not a restorable snapshot.\\n            # Do not iterate it a second time; the failure has one stable code.\\n            errors = [\\\"MALFORMED_RECORD\\\"]\\n            raise ValueError(f\\\"INVALID_CHAIN:{','.join(errors)}\\\") from None\\n\\n        errors = cls.verify(\"}"
+   }
+  ],
+  "usage": {
+   "input": 8186,
+   "output": 6823,
+   "reasoning": 6590,
+   "cache_read": 5720,
+   "cache_write": 2462
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/audit.py"
+  ]
+ },
+ {
+  "call": 9,
+  "t": 84.44,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_aa310399da8255c38a94355a16a06cf7",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_audit.py\",\"old_string\":\"def test_independent_golden_record_hash():\\n    record = AuditChain().append(\\n        event_id=\\\"evt-golden\\\",\\n        actor=\\\"actor\\\",\\n        action=\\\"action\\\",\\n        at=datetime(2024, 1, 2, 3, 4, 5, tzinfo=timezone.utc),\\n        payload={\\\"b\\\": 2, \\\"a\\\": \\\"雪\\\"},\\n    )\\n\\n    assert record[\\\"hash\\\"] == \\\"92d5600f044f4bcd2134215e770f49cac60926e50670c3f58930eba13db528ba\\\"\\n\",\"new_string\":\"def test_trusted_anchors_detect_rehashed_edits_and_preserve_stored_timestamps():\\n    chain = AuditChain()\\n    append_event(chain, payload={\\\"nested\\\": {\\\"value\\\": 1}})\\n    append_event(chain, \\\"event-2\\\", AT + timedelta(seconds=1))\\n    trusted_head = chain.head()\\n\\n    edited = deepcopy(chain.records)\\n    edited[0][\\\"payload\\\"][\\\"nested\\\"][\\\"value\\\"] = 2\\n    rehash(edited[0])\\n    edited[1][\\\"previous_hash\\\"] = edited[0][\\\"hash\\\"]\\n    rehash(edited[1])\\n\\n    # The edited chain is internally consistent, so only trusted anchors catch it.\\n    assert AuditChain.verify(edited) == []\\n    assert AuditChain.verify(\\n        edited, expected_head=trusted_head, expected_length=2\\n    ) == [\\\"HEAD_MISMATCH\\\"]\\n\\n    offset_timestamp = deepcopy(chain.records)\\n    offset_timestamp[0][\\\"at\\\"] = \\\"2024-06-15T14:00:00+02:00\\\"\\n    rehash(offset_timestamp[0])\\n    assert \\\"MALFORMED_TIMESTAMP\\\" in AuditChain.verify(offset_timestamp)\\n\\n\\ndef test_restore_and_continue_restores_head_sequence_and_duplicate_index():\\n    chain = AuditChain()\\n    append_event(chain)\\n    append_event(chain, \\\"event-2\\\", AT + timedelta(seconds=1))\\n\\n    restored = AuditChain.from_records(\\n        chain.records,\\n        expected_head=chain.head(),\\n        expected_length=2,\\n    )\\n\\n    assert restored.records == chain.records\\n    assert restored.head() == chain.head()\\n    with pytest.raises(ValueError, match=\\\"unique\\\"):\\n        append_event(restored)\\n\\n    continued = append_event(restored, \\\"event-3\\\", AT + timedelta(seconds=2))\\n    assert continued[\\\"sequence\\\"] == 3\\n    assert continued[\\\"previous_hash\\\"] == chain.head()\\n    assert restored.verify(\\n        restored.records,\\n        expected_head=restored.head(),\\n        expected_length=3,\\n    ) == []\\n\\n\\ndef test_restore_deep_copies_snapshot_and_instances_are_independent():\\n    chain = AuditChain()\\n    append_event(chain, payload={\\\"nested\\\": {\\\"value\\\": 1}})\\n    snapshot = deepcopy(chain.records)\\n    first = AuditChain.from_records(\\n        snapshot,\\n        expected_head=chain.head(),\\n        expected_length=1,\\n    )\\n    second = AuditChain.from_records(\\n        snapshot,\\n        expected_head=chain.head(),\\n        expected_length=1,\\n    )\\n\\n    snapshot[0][\\\"payload\\\"][\\\"nested\\\"][\\\"value\\\"] = 99\\n    assert first.records[0][\\\"payload\\\"] == {\\\"nested\\\": {\\\"value\\\": 1}}\\n\\n    first.records[0][\\\"payload\\\"][\\\"nested\\\"][\\\"value\\\"] = 7\\n    assert second.records[0][\\\"payload\\\"] == {\\\"nested\\\": {\\\"value\\\": 1}}\\n\\n    append_event(first, \\\"first-next\\\", AT + timedelta(seconds=1))\\n    append_event(second, \\\"second-next\\\", AT + timedelta(seconds=1))\\n    assert first.head() != second.head()\\n    assert first.records[1][\\\"previous_hash\\\"] == chain.head()\\n    assert second.records[1][\\\"previous_hash\\\"] == chain.head()\\n\\n\\ndef test_restore_rejects_wrong_anchors_and_truncated_suffixes():\\n    chain = AuditChain()\\n    append_event(chain)\\n    append_event(chain, \\\"event-2\\\", AT + timedelta(seconds=1))\\n    append_event(chain, \\\"event-3\\\", AT + timedelta(seconds=2))\\n    trusted_head = chain.head()\\n\\n    with pytest.raises(ValueError) as error:\\n        AuditChain.from_records(\\n            chain.records,\\n            expected_head=GENESIS_HASH,\\n            expected_length=3,\\n        )\\n    assert str(error.value) == \\\"INVALID_CHAIN:HEAD_MISMATCH\\\"\\n\\n    with pytest.raises(ValueError) as error:\\n        AuditChain.from_records(\\n            chain.records[:2],\\n            expected_head=trusted_head,\\n            expected_length=3,\\n        )\\n    assert str(error.value) == \\\"INVALID_CHAIN:HEAD_MISMATCH,LENGTH_MISMATCH\\\"\\n\\n    with pytest.raises(ValueError) as error:\\n        AuditChain.from_records(\\n            chain.records[:2],\\n            expected_head=trusted_head,\\n            expected_length=2,\\n        )\\n    assert str(error.value) == \\\"INVALID_CHAIN:HEAD_MISMATCH\\\"\\n\\n\\ndef test_restore_empty_snapshot_requires_genesis_anchor_and_zero_length():\\n    restored = AuditChain.from_records(\\n        [],\\n        expected_head=GENESIS_HASH,\\n        expected_length=0,\\n    )\\n    assert restored.records == []\\n    assert restored.head() == GENESIS_HASH\\n    assert append_event(restored)[\\\"sequence\\\"] == 1\\n\\n    with pytest.raises(ValueError) as error:\\n        AuditChain.from_records(\\n            [],\\n            expected_head=GENESIS_HASH,\\n            expected_length=1,\\n        )\\n    assert str(error.value) == \\\"INVALID_CHAIN:LENGTH_MISMATCH\\\"\\n\\n    with pytest.raises(ValueError) as error:\\n        AuditChain.from_records(\\n            [],\\n            expected_head=\\\"1\\\" * 64,\\n            expected_length=0,\\n        )\\n    assert str(error.value) == \\\"INVALID_CHAIN:HEAD_MISMATCH\\\"\\n\\n\\ndef test_independent_golden_record_hash():\\n    record = AuditChain().append(\\n        event_id=\\\"evt-golden\\\",\\n        actor=\\\"actor\\\",\\n        action=\\\"action\\\",\\n        at=datetime(2024, 1, 2, 3, 4, 5, tzinfo=timezone.utc),\\n        payload={\\\"b\\\": 2, \\\"a\\\": \\\"雪\\\"},\\n    )\\n\\n    assert record[\\\"hash\\\"] == \\\"92d5600f044f4bcd2134215e770f49cac60926e50670c3f58930eba13db528ba\\\"\\n\"}"
+   }
+  ],
+  "usage": {
+   "input": 8437,
+   "output": 7186,
+   "reasoning": 5392,
+   "cache_read": 8182,
+   "cache_write": 251
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_audit.py"
+  ]
+ },
+ {
+  "call": 10,
+  "t": 86.93,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f726fa40b7785ae3aeec1d9a73cec9f9",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"tests/test_audit.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 10250,
+   "output": 62,
+   "reasoning": 39,
+   "cache_read": 8433,
+   "cache_write": 1813
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n............                                                             [100%]\n"
+  ]
+ },
+ {
+  "call": 11,
+  "t": 98.35,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_8c31d28e70465ea091924ac01bec87d7",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/eligibility.py\"}"
+   },
+   {
+    "id": "call_413b8eb8f1685aacb15cd26c306fe75e",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/governance.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 10298,
+   "output": 3949,
+   "reasoning": 3909,
+   "cache_read": 10246,
+   "cache_write": 48
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Deterministic eligibility checks for synthetic screening data.\"\"\"\n\nfrom datetime import date, datetime\nimport math\nfrom collections.abc import Mapping\nfrom typing import Any\n\n\ndef _value(mapping: Mapping[str, Any], key: str, prefix: str) -> Any:\n    try:\n        return mapping[key]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {prefix}.{key}\") from None\n\n\ndef _mapping(value: Any, field: str) -> Mapping[str, Any]:\n    if not isinstance(value, Mapping):\n        raise ValueError(f\"{field} must be a mapping\")\n    return value\n\n\ndef _iso_date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value:\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\ndef _string_list(value: Any, field: str) -> list[str]:\n    if not isinstance(value, list):\n        raise ValueError(f\"{field} must be a list\")\n    for item in value:\n        _string(item, field)\n    return value\n\n\ndef _number(value: Any, field: str) -> int | float:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        raise ValueError(f\"{field} must be a number\")\n    if isinstance(value, float) and not math.isfinite(value):\n        raise ValueError(f\"{field} must be finite\")\n    return value\n\n\ndef _age(birth_date: date, on: date) -> int:\n    return on.year - birth_date.year - (\n        (on.month, on.day) < (birth_date.month, birth_date.day)\n    )\n\n\ndef evaluate_subject(\n    subject: Mapping[str, Any], protocol: Mapping[str, Any], on: date\n) -> dict[str, Any]:\n    \"\"\"Evaluate one fictional subject against a synthetic protocol.\n\n    The most recent consent signed on or before ``on`` is selected, including\n    when that consent is retired or has the wrong version. All returned reason\n    codes follow the protocol-defined ordering.\n    \"\"\"\n\n    subject = _mapping(subject, \"subject\")\n    protocol = _mapping(protocol, \"protocol\")\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n\n    birth_date = _iso_date(_value(subject, \"birth_date\", \"subject\"), \"subject.birth_date\")\n    consents = _value(subject, \"consents\", \"subject\")\n    subject_labs = _mapping(_value(subject, \"labs\", \"subject\"), \"subject.labs\")\n    flags = set(\n        _string_list(_value(subject, \"flags\", \"subject\"), \"subject.flags\")\n    )\n\n    min_age = _value(protocol, \"min_age\", \"protocol\")\n    max_age = _value(protocol, \"max_age\", \"protocol\")\n    for value, field in ((min_age, \"protocol.min_age\"), (max_age, \"protocol.max_age\")):\n        if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n            raise ValueError(f\"{field} must be a nonnegative integer\")\n",
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,"
+  ]
+ },
+ {
+  "call": 12,
+  "t": 106.03,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f7edf7bd15b25ddf95d91e6a0e23f1c8",
+    "name": "list_files",
+    "arguments": "{\"path\":\".git\"}"
+   },
+   {
+    "id": "call_77811ba0e184566cab1af753dc25fbea",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q --disable-warnings\"}"
+   }
+  ],
+  "usage": {
+   "input": 13663,
+   "output": 2174,
+   "reasoning": 2138,
+   "cache_read": 10294,
+   "cache_write": 3365
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "error: not a directory: .git",
+   "exit code 0\n....................................................                     [100%]\n"
+  ]
+ },
+ {
+  "call": 13,
+  "t": 117.55,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_c40e8d57cdca5d64bdf50448a04eda31",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q --disable-warnings -k 'audit'\"}"
+   },
+   {
+    "id": "call_1ebaf2d87ca65faeb2da59fcb7bda8eb",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/privacy.py\",\"limit\":40}"
+   }
+  ],
+  "usage": {
+   "input": 13739,
+   "output": 4314,
+   "reasoning": 4264,
+   "cache_read": 13659,
+   "cache_write": 76
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 4\n\nERROR: Wrong expression passed to '-k': 'audit': at column 1: expected not OR left parenthesis OR identifier; got string literal\n\n",
+   "\"\"\"Purpose-scoped, pseudonymized exports of fictional subject records.\"\"\"\n\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime\nfrom typing import Any\nimport hashlib\nimport hmac\nimport json\nimport re\n\n\n_ID_PATTERN = re.compile(r\"[A-Za-z0-9_-]+\\Z\")\n\n\ndef _field(record: Mapping[str, Any], name: str) -> Any:\n    try:\n        return record[name]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {name}\") from None\n\n\ndef _date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _text(value: Any, field: str, *, nonempty: bool = False) -> str:\n    if not isinstance(value, str) or (nonempty and not value):\n        qualifier = \"a non-empty\" if nonempty else \"a\"\n        raise ValueError(f\"{field} must be {qualifier} string\")\n    return value\n\n\ndef export_subjects(\n    subjects: Iterable[Mapping[str, Any]], *, purpose: str, secret: str, on: date\n) -> dict[str, Any]:\n    \"\"\"Export only active, unpurged records without direct identifiers.\"\"\"\n\n    purpose = _text(purpose, \"purpose\", nonempty=True)\n    secret = _text(secret, \"secret\", nonempty=True)\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n    if isinstance(subjects, (str, bytes, Mapping)) or not isinstance(\n        subjects, Iterable\n    ):\n        raise ValueError(\"subjects must be an iterable of records\")\n\n    try:\n        secret_bytes = secret.encode(\"utf-8\")\n        purpose.encode(\"utf-8\")\n    except UnicodeError:\n        raise ValueError(\"purpose and secret must contain valid Unicode\") from None\n\n    rows: list[dict[str, Any]] = []\n    seen_ids: set[str] = set()\n\n    for subject in subjects:\n        if not isinstance(subject, Mapping):\n            raise ValueError(\"each subject must be a mapping\")\n\n        subject_id = _text(_field(subject, \"id\"), \"id\", nonempty=True)\n        if _ID_PATTERN.fullmatch(subject_id) is None:\n            raise ValueError(\"id must match [A-Za-z0-9_-]+\")\n        if subject_id in seen_ids:\n            raise ValueError(\"DUPLICATE_SUBJECT_ID\")\n        seen_ids.add(subject_id)\n\n        _text(_field(subject, \"name\"), \"name\")\n        birth_date = _date(_field(subject, \"birth_date\"), \"birth_date\")\n        _text(_field(subject, \"email\"), \"email\")\n        country = _text(_field(subject, \"country\"), \"country\")\n\n        visits_value = _field(subject, \"visits\")\n        if not isinstance(visits_value, list):\n            raise ValueError(\"visits must be a list\")\n        visits = sorted(\n            (_date(value, \"visits\") for value in visits_value),\n            key=lambda value: value,\n        )\n\n        consents_value = _field(subject, \"consents\")\n        if not isinstance(consents_value, list):\n            raise ValueError"
+  ]
+ },
+ {
+  "call": 14,
+  "t": 119.68,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b099769853875ae1b2c2f999b9ec581e",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"tests/test_audit.py -q\"}"
+   },
+   {
+    "id": "call_9c81dacb9c37514e8e717074c9a50558",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   }
+  ],
+  "usage": {
+   "input": 15215,
+   "output": 49,
+   "reasoning": 10,
+   "cache_read": 13735,
+   "cache_write": 1476
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n............                                                             [100%]\n",
+   "exit code 0\n....................................................                     [100%]\n"
+  ]
+ },
+ {
+  "call": 15,
+  "t": 152.53,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_e3de27ddc15f5a949287d8300e6c016f",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/audit.py\",\"offset\":100,\"limit\":75}"
+   }
+  ],
+  "usage": {
+   "input": 15300,
+   "output": 13584,
+   "reasoning": 13553,
+   "cache_read": 15211,
+   "cache_write": 85
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"A small tamper-evident chain for synthetic operational events.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\nfrom typing import Any\n\nGENESIS_HASH = \"0\" * 64\n\n_HASH_PATTERN = re.compile(r\"[0-9a-f]{64}\\Z\")\n_TIMESTAMP_PATTERN = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T\"\n    r\"([0-9]{2}):([0-9]{2}):([0-9]{2})Z\\Z\"\n)\n_REQUIRED_FIELDS = frozenset(\n    {\"sequence\", \"event_id\", \"actor\", \"action\", \"at\", \"payload\", \"previous_hash\"}\n)\n\n\ndef _canonical(value: Any) -> str:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef _valid_hash(value: Any) -> bool:\n    return isinstance(value, str) and _HASH_PATTERN.fullmatch(value) is not None\n\n\ndef _parse_timestamp(value: Any) -> datetime | None:\n    if not isinstance(value, str):\n        return None\n    match = _TIMESTAMP_PATTERN.fullmatch(value)\n    if match is None:\n        return None\n    try:\n        year, month, day, hour, minute, second = (\n            int(part) for part in match.groups()\n        )\n        return datetime(\n            year, month, day, hour, minute, second, tzinfo=timezone.utc\n        )\n    except (ValueError, OverflowError):\n        return None\n\n\ndef _utc_timestamp(value: Any) -> str:\n    if not isinstance(value, datetime):\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    try:\n        offset = value.utcoffset()\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at must be a timezone-aware datetime\") from None\n    if value.tzinfo is None or offset is None:\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    if value.microsecond:\n        raise ValueError(\"at must not contain microseconds\")\n    try:\n        normalized = value.astimezone(timezone.utc)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at cannot be normalized to UTC\") from None\n    return normalized.isoformat(timespec=\"seconds\").replace(\"+00:00\", \"Z\")\n\n\ndef _nonempty_string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\nclass AuditChain:\n    \"\"\"Maintain an append-only sequence whose record hashes are linkable.\"\"\"\n\n    def __init__(self) -> None:\n        self.previous_hash = GENESIS_HASH\n        self.records: list[dict[str, Any]] = []\n        self._event_ids: set[str] = set()\n\n\n    def head(self) -> str:\n        \"\"\"Return the current trusted head, or the genesis hash when empty.\"\"\"\n\n        return self.previous_hash\n\n    def append(\n        self,\n        *,\n        event_id: str,\n        actor: str,\n        action: str,\n        at: datetime,\n        payload: dict[str, Any],\n    ) -> dict[str, Any]:\n        \"\"\"Append and return one canonical, hashed audit record.\"\"\"\n\n        event_id = _nonempty_string(event_id, \"event_id\")\n        actor = _nonemp"
+  ]
+ },
+ {
+  "call": 16,
+  "t": 159.15,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_e1916172243c5e25bad34a8f2d4a04ff",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q\"}"
+   },
+   {
+    "id": "call_8731335081d6533eb6a044a5eaee7a07",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_audit.py\",\"offset\":120,\"limit\":220}"
+   }
+  ],
+  "usage": {
+   "input": 17757,
+   "output": 1080,
+   "reasoning": 1031,
+   "cache_read": 15296,
+   "cache_write": 2457
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n....................................................                     [100%]\n",
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\nimport hashlib\nimport json\n\nimport pytest\n\nfrom trialops.audit import AuditChain, GENESIS_HASH\n\n\nAT = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)\n\n\ndef append_event(chain, event_id=\"event-1\", at=AT, payload=None):\n    return chain.append(\n        event_id=event_id,\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=at,\n        payload={\"value\": 1} if payload is None else payload,\n    )\n\n\ndef rehash(record):\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    canonical = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    record[\"hash\"] = hashlib.sha256(canonical.encode(\"utf-8\")).hexdigest()\n    return record\n\n\ndef test_genesis_utc_normalization_and_canonical_payload_order():\n    chain = AuditChain()\n    assert chain.head() == GENESIS_HASH\n    offset_time = datetime(\n        2024, 6, 15, 14, 30, tzinfo=timezone(timedelta(hours=2))\n    )\n    record = chain.append(\n        event_id=\"event-1\",\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=offset_time,\n        payload={\"z\": 1, \"a\": {\"β\": 2, \"b\": 3}},\n    )\n\n    assert record[\"sequence\"] == 1\n    assert record[\"at\"] == \"2024-06-15T12:30:00Z\"\n    assert record[\"previous_hash\"] == GENESIS_HASH\n    assert chain.previous_hash == record[\"hash\"]\n    assert chain.head() == record[\"hash\"]\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    expected = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    assert record[\"hash\"] == hashlib.sha256(expected.encode(\"utf-8\")).hexdigest()\n    assert chain.verify(chain.records) == []\n\n\ndef test_payload_insertion_order_does_not_change_hash():\n    first = AuditChain()\n    second = AuditChain()\n    left = append_event(first, payload={\"a\": 1, \"b\": 2})\n    right = append_event(second, payload={\"b\": 2, \"a\": 1})\n\n    assert left[\"hash\"] == right[\"hash\"]\n\n\ndef test_tampering_and_sequence_gaps_are_detected():\n    chain = AuditChain()\n    append_event(chain)\n    append_event(chain, \"event-2\", AT + timedelta(seconds=1))\n\n    tampered = deepcopy(chain.records)\n    tampered[0][\"payload\"][\"value\"] = 99\n    assert \"BAD_HASH\" in chain.verify(tampered)\n\n    gapped = deepcopy(chain.records)\n    gapped[1][\"sequence\"] = 3\n    errors = chain.verify(gapped)\n    assert \"BAD_SEQUENCE\" in errors\n    assert \"BAD_HASH\" in errors\n\n\ndef test_replay_is_not_a_valid_extension():\n    chain = AuditChain()\n    record = append_event(chain)\n\n    errors = chain.verify([record, deepcopy(record)])\n\n    assert errors == [\n        \"BAD_PREVIOUS_HASH\",\n        \"BAD_SEQUENCE\",\n        \"DUPLICATE_EVENT_ID\",\n        \"NON_INCREASING_TIMESTAMP\",\n    ]\n\n\ndef test_append_validation_and_independent_chains():\n    first = AuditChain()\n    second = AuditChain()\n    ap"
+  ]
+ },
+ {
+  "call": 17,
+  "t": 169.82,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_09c8036cb5e4541492bb3fd08b5bf6d3",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"-q --disable-warnings\"}"
+   },
+   {
+    "id": "call_c9711a97b9e05619a3ce730608c8c6a1",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_smoke.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 20664,
+   "output": 2772,
+   "reasoning": 2731,
+   "cache_read": 17753,
+   "cache_write": 2907
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n....................................................                     [100%]\n",
+   "def test_trialops_package_imports():\n    import trialops\n    assert trialops.__doc__\n"
+  ]
+ },
+ {
+  "call": 18,
+  "t": 183.6,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_4767e1c20ef75048bd83ff9845eca615",
+    "name": "finish",
+    "arguments": "{\"summary\":\"Implemented `AuditChain.from_records` in `trialops/audit.py`, retaining the existing trusted-anchor `verify`, strict timestamp checks, canonical JSON (`allow_nan=False`), and append behavior. Restores materialize once, validate with `verify`, raise exact `INVALID_CHAIN:` plus sorted codes on failure, and produce an independent deep-copied chain with head, previous_hash, sequence, and duplicate-event-ID state restored. Expanded `tests/test_audit.py` for restore/continue, restored duplicates, deep-copy independence, wrong anchors, truncated suffixes, and independent restored instances. Full suite passes: 52 tests.\"}"
+   }
+  ],
+  "usage": {
+   "input": 20761,
+   "output": 4829,
+   "reasoning": 4681,
+   "cache_read": 20660,
+   "cache_write": 97
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "ok"
+  ]
+ }
+]

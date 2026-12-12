@@ -1,0 +1,171 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-12 01:09:36
+@@ -1,5 +1,5 @@
+ from copy import deepcopy
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
+ 
+ import pytest
+ 
+@@ -98,3 +98,142 @@
+             [event("A", onset="2024-01-01T00:00:00")],
+             now=datetime(2024, 1, 1, tzinfo=timezone.utc),
+         )
++
++
++def test_unknown_seriousness_is_rejected():
++    for seriousness in ("severe", "FATAL", "", None, 1):
++        with pytest.raises(ValueError, match="INVALID_SERIOUSNESS"):
++            triage_events(
++                [event("A", seriousness=seriousness)],
++                now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++            )
++
++
++def test_seriousness_precedence_and_matching_deadlines():
++    base = "2024-01-01T00:00:00Z"
++    expected_deadlines = {
++        "fatal": "2024-01-08T00:00:00Z",
++        "life_threatening": "2024-01-08T00:00:00Z",
++        "hospitalization": "2024-01-16T00:00:00Z",
++        "other": "2024-01-31T00:00:00Z",
++    }
++    for seriousness, report_by in expected_deadlines.items():
++        case = triage_events(
++            [event("A", onset=base, seriousness=seriousness)],
++            now=datetime(2024, 6, 1, tzinfo=timezone.utc),
++        )[0]
++        assert case["seriousness"] == seriousness
++        assert case["report_by"] == report_by
++
++    # A low-ranked root is escalated by any follow-up in the chain.
++    events = [
++        event("R", onset=base, seriousness="other"),
++        event("F", follow_up_of="R", onset="2024-01-20T00:00:00Z", seriousness="hospitalization"),
++        event("G", follow_up_of="F", onset="2024-01-21T00:00:00Z", seriousness="life_threatening"),
++    ]
++    case = triage_events(
++        events, now=datetime(2024, 6, 1, tzinfo=timezone.utc)
++    )[0]
++    assert case["seriousness"] == "life_threatening"
++    assert case["onset"] == base
++    assert case["report_by"] == "2024-01-08T00:00:00Z"
++
++
++def test_deadline_uses_earliest_onset_not_followup_arrival():
++    events = [
++        event("R", onset="2024-01-01T00:00:00Z", seriousness="other"),
++        event("LATE", follow_up_of="R", onset="2024-03-01T00:00:00Z", seriousness="hospitalization"),
++    ]
++    case = triage_events(
++        events, now=datetime(2024, 6, 1, tzinfo=timezone.utc)
++    )[0]
++    assert case["onset"] == "2024-01-01T00:00:00Z"
++    assert case["seriousness"] == "hospitalization"
++    # 15 days from the earliest onset, not from the follow-up's onset.
++    assert case["report_by"] == "2024-01-16T00:00:00Z"
++
++
++def test_overdue_is_strict_at_the_boundary():
++    events = [event("A", onset="2024-01-01T00:00:00Z", seriousness="other")]
++    boundary = datetime(2024, 1, 31, tzinfo=timezone.utc)
++    assert triage_events(events, now=boundary)[0]["overdue"] is False
++    assert triage_events(events, now=boundary - timedelta(microseconds=1))[0]["overdue"] is False
++    assert triage_events(events, now=boundary + timedelta(microseconds=1))[0]["overdue"] is True
++
++
++def test_non_utc_now_is_compared_in_utc():
++    events = [event("A", onset="2024-01-01T00:00:00Z", seriousness="other")]
++    boundary_utc = datetime(2024, 1, 31, tzinfo=timezone.utc)
++    boundary = boundary_utc.astimezone(timezone(timedelta(hours=-5)))
++    assert triage_events(events, now=boundary)[0]["overdue"] is False
++    assert triage_events(events, now=boundary + timedelta(microseconds=1))[0]["overdue"] is True
++
++
++def test_input_order_does_not_affect_output():
++    events = [
++        event("E3", follow_up_of="E2", onset="2024-01-11T00:00:00Z", seriousness="fatal"),
++        event("E1"),
++        event(
++            "E2",
++            follow_up_of="E1",
++            onset="2024-01-09T23:30:00-05:00",
++            seriousness="hospitalization",
++            source="site-a",
++            uncertain=True,
++        ),
++        event("X2", follow_up_of="X1", event_code="SYNTH-02", onset="2024-01-02T00:00:00Z", seriousness="life_threatening"),
++        event("X1", event_code="SYNTH-02", onset="2024-01-01T00:00:00Z"),
++    ]
++    now = datetime(2024, 6, 1, tzinfo=timezone.utc)
++    expected = triage_events(events, now=now)
++    for order in ([4, 3, 2, 1, 0], [2, 0, 4, 1, 3], [1, 4, 0, 2, 3]):
++        assert triage_events([events[i] for i in order], now=now) == expected
++
++
++def test_sibling_followups_uncertainty_and_self_cycle():
++    now = datetime(2024, 6, 1, tzinfo=timezone.utc)
++    events = [
++        event("R"),
++        event("S1", follow_up_of="R", uncertain=True),
++        event("S2", follow_up_of="R", source="site-a"),
++    ]
++    case = triage_events(events, now=now)[0]
++    assert case["case_id"] == "R"
++    assert case["event_ids"] == ["R", "S1", "S2"]
++    assert case["sources"] == ["site-a", "site-b"]
++    assert case["uncertain"] is True
++    assert triage_events([event("A")], now=now)[0]["uncertain"] is False
++
++    with pytest.raises(ValueError, match="FOLLOW_UP_CYCLE"):
++        triage_events([event("A", follow_up_of="A")], now=now)
++    with pytest.raises(ValueError, match="FOLLOW_UP_CYCLE"):
++        triage_events(
++            [
++                event("A", follow_up_of="B"),
++                event("B", follow_up_of="C"),
++                event("C", follow_up_of="A"),
++            ],
++            now=now,
++        )
++
++
++def test_mixed_subject_pseudonyms_are_rejected():
++    with pytest.raises(ValueError, match="MIXED_CASE"):
++        triage_events(
++            [event("A"), event("B", follow_up_of="A", subject_pseudonym="subject-002")],
++            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++        )
++
++
++def test_onset_offsets_are_normalized_to_utc():
++    for onset in (
++        "2024-01-10T00:00:00Z",
++        "2024-01-10T00:00:00+00:00",
++        "2024-01-10T05:30:00+05:30",
++        "2024-01-09T19:00:00-05:00",
++    ):
++        case = triage_events(
++            [event("A", onset=onset)],
++            now=datetime(2024, 6, 1, tzinfo=timezone.utc),
++        )[0]
++        assert case["onset"] == "2024-01-10T00:00:00Z"
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/safety.py b/trialops/safety.py
+--- a/trialops/safety.py	2026-11-13 14:56:20
++++ b/trialops/safety.py	2026-12-12 01:09:30
+@@ -42,8 +42,12 @@
+     if not isinstance(value, datetime):
+         raise ValueError(error_code)
+     try:
+-        if value.tzinfo is None or value.utcoffset() is None:
+-            raise ValueError(error_code)
++        offset = value.utcoffset()
++    except (OverflowError, ValueError) as exc:
++        raise ValueError(error_code) from exc
++    if value.tzinfo is None or offset is None:
++        raise ValueError(error_code)
++    try:
+         return value.astimezone(timezone.utc)
+     except (OverflowError, ValueError) as exc:
+         raise ValueError(error_code) from exc

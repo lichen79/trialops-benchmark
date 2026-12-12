@@ -3,7 +3,8 @@
     uv run --python 3.11 --with numpy --with matplotlib \
       python harness/radar_chart_mpl.py
     uv run --python 3.11 --with numpy --with matplotlib \
-      python harness/radar_chart_mpl.py --extra out-ergo/results.jsonl
+      python harness/radar_chart_mpl.py --extra out-ergo/results.jsonl \
+      --extra out-glm54/results.jsonl --extra out-glm54-low/results.jsonl
 
 Scores are computed from out/results.jsonl, out-live/results.jsonl and optional
 --extra sessions by radar_chart.aggregate (never hardcoded). Produces
@@ -60,12 +61,16 @@ GUIDE = {
 COLORS = {
     "kimi-k3.1-pro": "#159A62",
     "glm-5.3": "#E45756",
+    "glm-5.4": "#1CC7B8",
+    "glm-5.4-low": "#7AD9CF",
     "amazon-ergo": "#8250DF",
     "claude-opus-5.5": "#3977D5",
     "claude-fable-5-2": "#E39A16",
 }
-DRAW_ORDER = ["glm-5.3", "amazon-ergo", "kimi-k3.1-pro", "claude-opus-5.5", "claude-fable-5-2"]
-LEGEND_ORDER = ["claude-fable-5-2", "claude-opus-5.5", "kimi-k3.1-pro", "amazon-ergo", "glm-5.3"]
+DRAW_ORDER = ["glm-5.3", "glm-5.4-low", "glm-5.4", "amazon-ergo", "kimi-k3.1-pro", "claude-opus-5.5",
+              "claude-fable-5-2"]
+LEGEND_ORDER = ["claude-fable-5-2", "claude-opus-5.5", "kimi-k3.1-pro", "amazon-ergo", "glm-5.4",
+                "glm-5.4-low", "glm-5.3"]
 
 
 def configure_fonts(language: str) -> None:
@@ -139,7 +144,8 @@ def render(summary: dict[str, dict], language: str, output: Path,
     fig.text(0.665, 0.802, guide["line2"], fontsize=9.5, color="#59677B")
 
     y = 0.755
-    legend_step = 0.145 if len(summary) <= 4 else 0.115
+    count = len(summary)
+    legend_step = 0.145 if count <= 4 else 0.115 if count == 5 else 0.093 if count == 6 else 0.082
     for key in LEGEND_ORDER:
         if key not in summary:
             continue

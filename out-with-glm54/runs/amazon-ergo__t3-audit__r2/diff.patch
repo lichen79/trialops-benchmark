@@ -1,0 +1,193 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_audit.py b/tests/test_audit.py
+--- a/tests/test_audit.py	2026-11-13 14:56:35
++++ b/tests/test_audit.py	2026-12-03 16:17:55
+@@ -146,6 +146,143 @@
+     ) == ["HEAD_MISMATCH", "LENGTH_MISMATCH"]
+ 
+ 
++def test_trusted_anchors_detect_rehashed_edits_and_preserve_stored_timestamps():
++    chain = AuditChain()
++    append_event(chain, payload={"nested": {"value": 1}})
++    append_event(chain, "event-2", AT + timedelta(seconds=1))
++    trusted_head = chain.head()
++
++    edited = deepcopy(chain.records)
++    edited[0]["payload"]["nested"]["value"] = 2
++    rehash(edited[0])
++    edited[1]["previous_hash"] = edited[0]["hash"]
++    rehash(edited[1])
++
++    # The edited chain is internally consistent, so only trusted anchors catch it.
++    assert AuditChain.verify(edited) == []
++    assert AuditChain.verify(
++        edited, expected_head=trusted_head, expected_length=2
++    ) == ["HEAD_MISMATCH"]
++
++    offset_timestamp = deepcopy(chain.records)
++    offset_timestamp[0]["at"] = "2024-06-15T14:00:00+02:00"
++    rehash(offset_timestamp[0])
++    assert "MALFORMED_TIMESTAMP" in AuditChain.verify(offset_timestamp)
++
++
++def test_restore_and_continue_restores_head_sequence_and_duplicate_index():
++    chain = AuditChain()
++    append_event(chain)
++    append_event(chain, "event-2", AT + timedelta(seconds=1))
++
++    restored = AuditChain.from_records(
++        chain.records,
++        expected_head=chain.head(),
++        expected_length=2,
++    )
++
++    assert restored.records == chain.records
++    assert restored.head() == chain.head()
++    with pytest.raises(ValueError, match="unique"):
++        append_event(restored)
++
++    continued = append_event(restored, "event-3", AT + timedelta(seconds=2))
++    assert continued["sequence"] == 3
++    assert continued["previous_hash"] == chain.head()
++    assert restored.verify(
++        restored.records,
++        expected_head=restored.head(),
++        expected_length=3,
++    ) == []
++
++
++def test_restore_deep_copies_snapshot_and_instances_are_independent():
++    chain = AuditChain()
++    append_event(chain, payload={"nested": {"value": 1}})
++    snapshot = deepcopy(chain.records)
++    first = AuditChain.from_records(
++        snapshot,
++        expected_head=chain.head(),
++        expected_length=1,
++    )
++    second = AuditChain.from_records(
++        snapshot,
++        expected_head=chain.head(),
++        expected_length=1,
++    )
++
++    snapshot[0]["payload"]["nested"]["value"] = 99
++    assert first.records[0]["payload"] == {"nested": {"value": 1}}
++
++    first.records[0]["payload"]["nested"]["value"] = 7
++    assert second.records[0]["payload"] == {"nested": {"value": 1}}
++
++    append_event(first, "first-next", AT + timedelta(seconds=1))
++    append_event(second, "second-next", AT + timedelta(seconds=1))
++    assert first.head() != second.head()
++    assert first.records[1]["previous_hash"] == chain.head()
++    assert second.records[1]["previous_hash"] == chain.head()
++
++
++def test_restore_rejects_wrong_anchors_and_truncated_suffixes():
++    chain = AuditChain()
++    append_event(chain)
++    append_event(chain, "event-2", AT + timedelta(seconds=1))
++    append_event(chain, "event-3", AT + timedelta(seconds=2))
++    trusted_head = chain.head()
++
++    with pytest.raises(ValueError) as error:
++        AuditChain.from_records(
++            chain.records,
++            expected_head=GENESIS_HASH,
++            expected_length=3,
++        )
++    assert str(error.value) == "INVALID_CHAIN:HEAD_MISMATCH"
++
++    with pytest.raises(ValueError) as error:
++        AuditChain.from_records(
++            chain.records[:2],
++            expected_head=trusted_head,
++            expected_length=3,
++        )
++    assert str(error.value) == "INVALID_CHAIN:HEAD_MISMATCH,LENGTH_MISMATCH"
++
++    with pytest.raises(ValueError) as error:
++        AuditChain.from_records(
++            chain.records[:2],
++            expected_head=trusted_head,
++            expected_length=2,
++        )
++    assert str(error.value) == "INVALID_CHAIN:HEAD_MISMATCH"
++
++
++def test_restore_empty_snapshot_requires_genesis_anchor_and_zero_length():
++    restored = AuditChain.from_records(
++        [],
++        expected_head=GENESIS_HASH,
++        expected_length=0,
++    )
++    assert restored.records == []
++    assert restored.head() == GENESIS_HASH
++    assert append_event(restored)["sequence"] == 1
++
++    with pytest.raises(ValueError) as error:
++        AuditChain.from_records(
++            [],
++            expected_head=GENESIS_HASH,
++            expected_length=1,
++        )
++    assert str(error.value) == "INVALID_CHAIN:LENGTH_MISMATCH"
++
++    with pytest.raises(ValueError) as error:
++        AuditChain.from_records(
++            [],
++            expected_head="1" * 64,
++            expected_length=0,
++        )
++    assert str(error.value) == "INVALID_CHAIN:HEAD_MISMATCH"
++
++
+ def test_independent_golden_record_hash():
+     record = AuditChain().append(
+         event_id="evt-golden",
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/audit.py b/trialops/audit.py
+--- a/trialops/audit.py	2026-11-13 20:17:29
++++ b/trialops/audit.py	2026-12-03 16:17:36
+@@ -129,6 +129,42 @@
+         self.previous_hash = record["hash"]
+         return record
+ 
++    @classmethod
++    def from_records(
++        cls,
++        records: Any,
++        *,
++        expected_head: str,
++        expected_length: int,
++    ) -> "AuditChain":
++        """Restore an independently owned chain from a verified snapshot."""
++
++        try:
++            materialized = list(records)
++        except (TypeError, ValueError):
++            # A source that cannot be materialized is not a restorable snapshot.
++            # Do not iterate it a second time; the failure has one stable code.
++            errors = ["MALFORMED_RECORD"]
++            raise ValueError(f"INVALID_CHAIN:{','.join(errors)}") from None
++
++        errors = cls.verify(
++            materialized,
++            expected_head=expected_head,
++            expected_length=expected_length,
++        )
++        if errors:
++            raise ValueError(f"INVALID_CHAIN:{','.join(sorted(errors))}") from None
++
++        restored = cls()
++        restored.records = deepcopy(materialized)
++        restored.previous_hash = (
++            restored.records[-1]["hash"] if restored.records else GENESIS_HASH
++        )
++        restored._event_ids = {
++            record["event_id"] for record in restored.records
++        }
++        return restored
++
+     @staticmethod
+     def verify(
+         records: Any,

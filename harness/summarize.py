@@ -15,8 +15,9 @@ from meter import PRICES
 
 DEMO = Path(__file__).resolve().parent.parent
 OUT = DEMO / os.environ.get("P117_OUT", "out")
-ORDER = ["kimi-k3.1-pro", "glm-5.3", "amazon-ergo", "claude-opus-5.5", "claude-fable-5-2"]
+ORDER = ["kimi-k3.1-pro", "glm-5.3", "glm-5.4", "glm-5.4-low", "amazon-ergo", "claude-opus-5.5", "claude-fable-5-2"]
 OPEN = {"kimi-k3.1-pro", "glm-5.3", "amazon-ergo"}
+PROPRIETARY = {"claude-opus-5.5", "claude-fable-5-2"}
 
 
 def main() -> None:
@@ -37,7 +38,7 @@ def main() -> None:
         per_task = {t: {"runs": sum(1 for r in rs if r["task"] == t),
                         "passed": sum(1 for r in rs if r["task"] == t and r["pass"])} for t in tasks}
         models[m] = {
-            "open_weights": m in OPEN,
+            "open_weights": True if m in OPEN else False if m in PROPRIETARY else None,
             "model_id": rs[0]["model_id"],
             "adapter": rs[0]["adapter"],
             "price_in": PRICES[m].input, "price_out": PRICES[m].output, "price_option": PRICES[m].option,
@@ -82,7 +83,8 @@ def main() -> None:
              "| model | open | pass | rate | solved 3/3 | fmt fail | api err | calls med | wall med s | tokens in | tokens out | reasoning % | $ total | $/pass |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for m, v in models.items():
-        lines.append(f"| {m} | {'yes' if v['open_weights'] else 'no'} | {v['passed']}/{v['runs']} | {v['pass_rate']:.0%} | "
+        weights = {True: "yes", False: "no", None: "unverified"}[v["open_weights"]]
+        lines.append(f"| {m} | {weights} | {v['passed']}/{v['runs']} | {v['pass_rate']:.0%} | "
                      f"{v['tasks_solved_every_run']}/{len(tasks)} | {v['format_failures']} | {v['api_errors']} | {v['calls_median']} | "
                      f"{v['wall_s_median']} | {v['tokens']['input']:,} | {v['tokens']['output']:,} | "
                      f"{v['reasoning_share_of_output']:.0%} | {v['usd_total']:.2f} | "

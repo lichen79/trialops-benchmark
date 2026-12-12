@@ -211,7 +211,7 @@ per-repetition status, in-flight calls, costs, and lifecycle events at
 `http://127.0.0.1:8788` (start it with
 `python3 harness/dashboard.py --out out-live --port 8788`).
 
-![Realtime dashboard showing the combined five-model dataset with Amazon Ergo](assets/dashboard.png)
+![Dashboard showing the recorded live + Ergo dataset combined with both GLM 5.4 sessions (seven columns)](assets/dashboard.png)
 
 ## 7. What the two measured matrices show
 
@@ -635,6 +635,11 @@ Ergo uses the same tool schemas and completion ceiling but requires
 `max_completion_tokens`; its runs pin `reasoning_effort="medium"` and the Global
 `amazon.ergo-1.0` inference profile. Existing Kimi/GLM request parameters are
 unchanged. See [ERGO.md](ERGO.md) for prices, setup, and measured-data workflows.
+
+GLM 5.4 uses `max_tokens` and `global.zai.glm-5.4`. Its reasoning is always active
+and defaults to `max`, which the harness pins explicitly. Its weight status is
+`unverified` rather than assumed open or proprietary while the GLM 5.4 license is
+pending. See [GLM54.md](GLM54.md) for routing, pricing, and measurement workflows.
 
 Known asymmetry (kept deliberately, and disclosed): the Claude adapters set no
 cache points, so Claude costs are upper bounds; Kimi/GLM show 89–94% of input

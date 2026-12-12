@@ -1,0 +1,806 @@
+[
+ {
+  "call": 1,
+  "t": 0.8,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_94b16a75e3f55df9b3defeb660cfbec7",
+    "name": "list_files",
+    "arguments": "{\"path\": \".\"}"
+   },
+   {
+    "id": "call_29f769ae19b150ada9ed06bdc9a14114",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/governance.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 1116,
+   "output": 35,
+   "reasoning": 9,
+   "cache_read": 0,
+   "cache_write": 1114
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py",
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 1.81,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b9f2f5841b2956d0ae5f1703629acf3d",
+    "name": "read_file",
+    "arguments": "{\"path\": \"tests/test_governance.py\"}"
+   },
+   {
+    "id": "call_88e325f94f9d5d1c81090aeaae64ef2d",
+    "name": "read_file",
+    "arguments": "{\"path\": \"README.md\"}"
+   }
+  ],
+  "usage": {
+   "input": 2537,
+   "output": 43,
+   "reasoning": 16,
+   "cache_read": 1114,
+   "cache_write": 1421
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\n\nimport pytest\n\nfrom trialops.governance import apply_reuse_action\n\n\nNOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)\n\n\ndef request(status=\"draft\", **changes):\n    purpose = changes.get(\"purpose\", \"synthetic methods research\")\n    value = {\n        \"id\": \"reuse-001\",\n        \"requester\": \"alice\",\n        \"reviewer\": \"bob\",\n        \"purpose\": purpose,\n        \"status\": status,\n        \"retention_until\": \"2025-06-30\",\n        \"privacy_plan\": {\n            \"algorithm\": \"hmac-sha256\",\n            \"domain\": purpose,\n            \"fields\": [\"pseudonym\", \"country\", \"birth_year\", \"visits\"],\n        },\n        \"metadata\": {\n            \"representative\": True,\n            \"complete\": True,\n            \"quality_score\": 0.95,\n        },\n        \"history\": [],\n    }\n    value.update(changes)\n    return value\n\n\ndef successful_executor(approved_request):\n    return {\"receipt\": \"synthetic-execution-001\"}\n\n\ndef test_full_workflow_normalizes_history_and_deep_copies():\n    original = request(history=[{\"action\": \"imported\", \"nested\": {\"value\": 1}}])\n    snapshot = deepcopy(original)\n    executor_calls = []\n\n    def executor(approved_request):\n        executor_calls.append(approved_request)\n        approved_request[\"metadata\"][\"quality_score\"] = 0\n        return {\"rows\": 3}\n\n    submitted = apply_reuse_action(original, \"submit\", \"alice\", NOW)\n    assert original == snapshot\n    assert submitted is not original\n    assert submitted[\"metadata\"] is not original[\"metadata\"]\n    assert submitted[\"history\"][0] is not original[\"history\"][0]\n    assert submitted[\"history\"][-1] == {\n        \"action\": \"submit\",\n        \"actor\": \"alice\",\n        \"at\": \"2025-01-01T12:00:00Z\",\n    }\n\n    approved = apply_reuse_action(submitted, \"approve\", \"bob\", NOW + timedelta(days=1))\n    assert approved[\"approval_expires_on\"] == \"2025-02-01\"\n    executed = apply_reuse_action(\n        approved, \"execute\", \"alice\", NOW + timedelta(days=2), executor\n    )\n    assert executed[\"status\"] == \"executed\"\n    assert executed[\"execution_result\"] == {\"rows\": 3}\n    assert len(executor_calls) == 1\n    assert executor_calls[0][\"status\"] == \"approved\"\n    assert approved[\"status\"] == \"approved\"\n    assert approved[\"metadata\"][\"quality_score\"] == 0.95\n    assert \"execution_result\" not in approved\n    assert [entry[\"action\"] for entry in executed[\"history\"][-3:]] == [\n        \"submit\",\n        \"approve\",\n        \"execute\",\n    ]\n    assert [entry[\"at\"] for entry in executed[\"history\"][-3:]] == [\n        \"2025-01-01T12:00:00Z\",\n        \"2025-01-02T12:00:00Z\",\n        \"2025-01-03T12:00:00Z\",\n    ]\n\n\n@pytest.mark.parametrize(\n    (\"status\", \"action\", \"actor\"),\n    [\n        (\"draft\", \"submit\", \"bob\"),\n        (\"submitted\", \"approve\", \"alice\"),\n        (\"submitted\", \"reject\", \"alice\"),\n        (\"approved\", \"execute\", \"bob\"),\n    ],\n)\ndef test_invalid_roles_raise_permission_error(status, action, actor):\n    candidate = request(status,",
+   "# trialops\n\nA standard-library Python package for synthetic clinical-trial operations. All subjects, events, and identifiers in tests are fictional. The rules are benchmark fixtures, not medical, legal, or regulatory guidance.\n\nJobs add eligibility evaluation, privacy-preserving export, audit chaining, timezone-safe scheduling, safety follow-up triage, and data-reuse governance. Hidden tests exercise boundary conditions and existing-suite compatibility.\n"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 14.92,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_dea303fdad8c54ba885723e207b80e71",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py -q\"}"
+   },
+   {
+    "id": "call_3788ffd0b21e5fdfa89ca835b4b03d82",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/__init__.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 4284,
+   "output": 1252,
+   "reasoning": 1219,
+   "cache_read": 2535,
+   "cache_write": 1747
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........                                                               [100%]\n",
+   "\"\"\"Synthetic trial-operations helpers used by the Bedrock coding benchmark.\"\"\"\n"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 51.53,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b02c63a369245416ad82471d81807bcb",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q\"}"
+   },
+   {
+    "id": "call_77d5068e1b585183bdc28b7eca8ecf61",
+    "name": "list_files",
+    "arguments": "{\"path\": \"tests\"}"
+   }
+  ],
+  "usage": {
+   "input": 4351,
+   "output": 3559,
+   "reasoning": 3538,
+   "cache_read": 4282,
+   "cache_write": 67
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n",
+   "tests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 77.72,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_54379bdf61445e43bb5a48803d9997d4",
+    "name": "read_file",
+    "arguments": "{\"path\": \"tests/test_smoke.py\"}"
+   },
+   {
+    "id": "call_d01db8be326a5effae685c381eb93af8",
+    "name": "read_file",
+    "arguments": "{\"path\": \"pyproject.toml\"}"
+   }
+  ],
+  "usage": {
+   "input": 4434,
+   "output": 2492,
+   "reasoning": 2464,
+   "cache_read": 4349,
+   "cache_write": 83
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "def test_trialops_package_imports():\n    import trialops\n    assert trialops.__doc__\n",
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 115.53,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_6f0e0b9e0ee2568fa860b8b0d6a42f7c",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py -q -p no:randomly\"}"
+   },
+   {
+    "id": "call_163b3fb7cdb4536aaa9bb241ea086fd4",
+    "name": "list_files",
+    "arguments": "{\"path\": \"trialops\"}"
+   }
+  ],
+  "usage": {
+   "input": 4556,
+   "output": 3707,
+   "reasoning": 3672,
+   "cache_read": 4432,
+   "cache_write": 122
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........                                                               [100%]\n",
+   "trialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 7,
+  "t": 129.12,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d2e09e958fef596c9adcad68cfde92df",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/privacy.py\"}"
+   },
+   {
+    "id": "call_c8e22b07882e5fd5a5fe6c45b0494d45",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/audit.py\"}"
+   },
+   {
+    "id": "call_79b6234992b35cc891f2517d1dfb9bb5",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/scheduling.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 4654,
+   "output": 1255,
+   "reasoning": 1212,
+   "cache_read": 4554,
+   "cache_write": 98
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Purpose-scoped, pseudonymized exports of fictional subject records.\"\"\"\n\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime\nfrom typing import Any\nimport hashlib\nimport hmac\nimport json\nimport re\n\n\n_ID_PATTERN = re.compile(r\"[A-Za-z0-9_-]+\\Z\")\n\n\ndef _field(record: Mapping[str, Any], name: str) -> Any:\n    try:\n        return record[name]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {name}\") from None\n\n\ndef _date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _text(value: Any, field: str, *, nonempty: bool = False) -> str:\n    if not isinstance(value, str) or (nonempty and not value):\n        qualifier = \"a non-empty\" if nonempty else \"a\"\n        raise ValueError(f\"{field} must be {qualifier} string\")\n    return value\n\n\ndef export_subjects(\n    subjects: Iterable[Mapping[str, Any]], *, purpose: str, secret: str, on: date\n) -> dict[str, Any]:\n    \"\"\"Export only active, unpurged records without direct identifiers.\"\"\"\n\n    purpose = _text(purpose, \"purpose\", nonempty=True)\n    secret = _text(secret, \"secret\", nonempty=True)\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n    if isinstance(subjects, (str, bytes, Mapping)) or not isinstance(\n        subjects, Iterable\n    ):\n        raise ValueError(\"subjects must be an iterable of records\")\n\n    try:\n        secret_bytes = secret.encode(\"utf-8\")\n        purpose.encode(\"utf-8\")\n    except UnicodeError:\n        raise ValueError(\"purpose and secret must contain valid Unicode\") from None\n\n    rows: list[dict[str, Any]] = []\n    seen_ids: set[str] = set()\n\n    for subject in subjects:\n        if not isinstance(subject, Mapping):\n            raise ValueError(\"each subject must be a mapping\")\n\n        subject_id = _text(_field(subject, \"id\"), \"id\", nonempty=True)\n        if _ID_PATTERN.fullmatch(subject_id) is None:\n            raise ValueError(\"id must match [A-Za-z0-9_-]+\")\n        if subject_id in seen_ids:\n            raise ValueError(\"DUPLICATE_SUBJECT_ID\")\n        seen_ids.add(subject_id)\n\n        _text(_field(subject, \"name\"), \"name\")\n        birth_date = _date(_field(subject, \"birth_date\"), \"birth_date\")\n        _text(_field(subject, \"email\"), \"email\")\n        country = _text(_field(subject, \"country\"), \"country\")\n\n        visits_value = _field(subject, \"visits\")\n        if not isinstance(visits_value, list):\n            raise ValueError(\"visits must be a list\")\n        visits = sorted(\n            (_date(value, \"visits\") for value in visits_value),\n            key=lambda value: value,\n        )\n\n        consents_value = _field(subject, \"consents\")\n        if not isinstance(consents_value, list):\n            raise ValueError",
+   "\"\"\"A small tamper-evident chain for synthetic operational events.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\nfrom typing import Any\n\nGENESIS_HASH = \"0\" * 64\n\n_HASH_PATTERN = re.compile(r\"[0-9a-f]{64}\\Z\")\n_TIMESTAMP_PATTERN = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T\"\n    r\"([0-9]{2}):([0-9]{2}):([0-9]{2})Z\\Z\"\n)\n_REQUIRED_FIELDS = frozenset(\n    {\"sequence\", \"event_id\", \"actor\", \"action\", \"at\", \"payload\", \"previous_hash\"}\n)\n\n\ndef _canonical(value: Any) -> str:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef _valid_hash(value: Any) -> bool:\n    return isinstance(value, str) and _HASH_PATTERN.fullmatch(value) is not None\n\n\ndef _parse_timestamp(value: Any) -> datetime | None:\n    if not isinstance(value, str):\n        return None\n    match = _TIMESTAMP_PATTERN.fullmatch(value)\n    if match is None:\n        return None\n    try:\n        year, month, day, hour, minute, second = (\n            int(part) for part in match.groups()\n        )\n        return datetime(\n            year, month, day, hour, minute, second, tzinfo=timezone.utc\n        )\n    except (ValueError, OverflowError):\n        return None\n\n\ndef _utc_timestamp(value: Any) -> str:\n    if not isinstance(value, datetime):\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    try:\n        offset = value.utcoffset()\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at must be a timezone-aware datetime\") from None\n    if value.tzinfo is None or offset is None:\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    if value.microsecond:\n        raise ValueError(\"at must not contain microseconds\")\n    try:\n        normalized = value.astimezone(timezone.utc)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at cannot be normalized to UTC\") from None\n    return normalized.isoformat(timespec=\"seconds\").replace(\"+00:00\", \"Z\")\n\n\ndef _nonempty_string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\nclass AuditChain:\n    \"\"\"Maintain an append-only sequence whose record hashes are linkable.\"\"\"\n\n    def __init__(self) -> None:\n        self.previous_hash = GENESIS_HASH\n        self.records: list[dict[str, Any]] = []\n        self._event_ids: set[str] = set()\n\n\n    def head(self) -> str:\n        \"\"\"Return the current trusted head, or the genesis hash when empty.\"\"\"\n\n        return self.previous_hash\n\n    def append(\n        self,\n        *,\n        event_id: str,\n        actor: str,\n        action: str,\n        at: datetime,\n        payload: dict[str, Any],\n    ) -> dict[str, Any]:\n        \"\"\"Append and return one canonical, hashed audit record.\"\"\"\n\n        event_id = _nonempty_string(event_id, \"event_id\")\n        actor = _nonemp",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    "
+  ]
+ },
+ {
+  "call": 8,
+  "t": 170.38,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a4cd915ed391540588f7d2b21639e04b",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py -q -W error\"}"
+   },
+   {
+    "id": "call_ba5abee18a2c5a6fbbafc066c56118d9",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"--collect-only -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 8791,
+   "output": 4067,
+   "reasoning": 4032,
+   "cache_read": 4652,
+   "cache_write": 4137
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........                                                               [100%]\n",
+   "exit code 0\ntests/test_audit.py: 7\ntests/test_eligibility.py: 5\ntests/test_governance.py: 10\ntests/test_privacy.py: 6\ntests/test_safety.py: 5\ntests/test_scheduling.py: 13\ntests/test_smoke.py: 1\n\n"
+  ]
+ },
+ {
+  "call": 9,
+  "t": 179.98,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_6ea560cfa8f35bda80b5867286d3a1d5",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q --collect-only 2>&1 | head -5\"}"
+   },
+   {
+    "id": "call_3422331be55d5778aacf29da7346abe6",
+    "name": "list_files",
+    "arguments": "{\"path\": \".\"}"
+   }
+  ],
+  "usage": {
+   "input": 8914,
+   "output": 863,
+   "reasoning": 831,
+   "cache_read": 8789,
+   "cache_write": 123
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 4\n\nERROR: file or directory not found: 2>&1\n\n",
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 10,
+  "t": 190.1,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_7e55c8702dfe51bf962de506c51e7b01",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q\"}"
+   },
+   {
+    "id": "call_77ffa8cb569a5797914046c8034da880",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py -q -k \\\"expire or atomic\\\"\"}"
+   }
+  ],
+  "usage": {
+   "input": 9070,
+   "output": 934,
+   "reasoning": 899,
+   "cache_read": 8912,
+   "cache_write": 156
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n",
+   "exit code 4\n\nERROR: file or directory not found: or\n\n"
+  ]
+ },
+ {
+  "call": 11,
+  "t": 191.6,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f0de715c9e8459a7b93a26abe1cdc4a9",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py -k expire\"}"
+   },
+   {
+    "id": "call_55f6be699c1c5022b70f13afd2377ee2",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py -k atomic\"}"
+   }
+  ],
+  "usage": {
+   "input": 9140,
+   "output": 58,
+   "reasoning": 21,
+   "cache_read": 9068,
+   "cache_write": 70
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.                                                                        [100%]\n1 passed, 9 deselected in 0.01s\n",
+   "exit code 0\n.                                                                        [100%]\n1 passed, 9 deselected in 0.01s\n"
+  ]
+ },
+ {
+  "call": 12,
+  "t": 250.07,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a972d5d281015e8bb44b81c32d0067c1",
+    "name": "write_file",
+    "arguments": "{\"path\": \"tests/test_governance_extra.py\", \"content\": \"from copy import deepcopy\\nfrom datetime import datetime, timedelta, timezone\\n\\nimport pytest\\n\\nfrom trialops.governance import apply_reuse_action\\n\\n\\nNOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)\\nFIELDS = [\\\"pseudonym\\\", \\\"country\\\", \\\"birth_year\\\", \\\"visits\\\"]\\n\\n\\ndef request(status=\\\"draft\\\", **changes):\\n    purpose = changes.get(\\\"purpose\\\", \\\"synthetic methods research\\\")\\n    value = {\\n        \\\"id\\\": \\\"reuse-001\\\",\\n        \\\"requester\\\": \\\"alice\\\",\\n        \\\"reviewer\\\": \\\"bob\\\",\\n        \\\"purpose\\\": purpose,\\n        \\\"status\\\": status,\\n        \\\"retention_until\\\": \\\"2025-06-30\\\",\\n        \\\"privacy_plan\\\": {\\n            \\\"algorithm\\\": \\\"hmac-sha256\\\",\\n            \\\"domain\\\": purpose,\\n            \\\"fields\\\": list(FIELDS),\\n        },\\n        \\\"metadata\\\": {\\\"representative\\\": True, \\\"complete\\\": True, \\\"quality_score\\\": 0.95},\\n        \\\"history\\\": [],\\n    }\\n    value.update(changes)\\n    return value\\n\\n\\ndef ok_executor(approved):\\n    return {\\\"receipt\\\": \\\"r\\\"}\\n\\n\\ndef test_non_utc_now_is_normalized():\\n    zone = timezone(timedelta(hours=5, minutes=30))\\n    local = datetime(2025, 1, 1, 17, 30, tzinfo=zone)\\n    out = apply_reuse_action(request(), \\\"submit\\\", \\\"alice\\\", local)\\n    assert out[\\\"history\\\"][-1][\\\"at\\\"] == \\\"2025-01-01T12:00:00Z\\\"\\n\\n\\ndef test_wrong_privacy_plan_domain_and_fields_rejected():\\n    plan = request(\\\"submitted\\\")\\n    plan[\\\"privacy_plan\\\"][\\\"domain\\\"] = \\\"other purpose\\\"\\n    with pytest.raises(ValueError, match=\\\"PSEUDONYMIZATION_REQUIRED\\\"):\\n        apply_reuse_action(plan, \\\"approve\\\", \\\"bob\\\", NOW)\\n\\n    fields = request(\\\"submitted\\\")\\n    fields[\\\"privacy_plan\\\"][\\\"fields\\\"] = [\\\"pseudonym\\\"]\\n    with pytest.raises(ValueError, match=\\\"PSEUDONYMIZATION_REQUIRED\\\"):\\n        apply_reuse_action(fields, \\\"approve\\\", \\\"bob\\\", NOW)\\n\\n    legacy = request(\\\"submitted\\\", pseudonymized=True)\\n    del legacy[\\\"privacy_plan\\\"]\\n    with pytest.raises(ValueError, match=\\\"PSEUDONYMIZATION_REQUIRED\\\"):\\n        apply_reuse_action(legacy, \\\"approve\\\", \\\"bob\\\", NOW)\\n\\n\\ndef test_boolean_quality_score_is_not_accepted():\\n    candidate = request(\\\"submitted\\\")\\n    candidate[\\\"metadata\\\"][\\\"quality_score\\\"] = True\\n    with pytest.raises(ValueError, match=\\\"METADATA_REQUIRED\\\"):\\n        apply_reuse_action(candidate, \\\"approve\\\", \\\"bob\\\", NOW)\\n\\n\\ndef test_execute_failure_paths_never_call_executor_and_are_atomic():\\n    calls = []\\n\\n    def executor(approved):\\n        calls.append(approved)\\n        return {}\\n\\n    stale = request(\\\"approved\\\", approval_expires_on=\\\"2024-12-31\\\")\\n    snapshot = deepcopy(stale)\\n    with pytest.raises(ValueError, match=\\\"APPROVAL_EXPIRED\\\"):\\n        apply_reuse_action(stale, \\\"execute\\\", \\\"alice\\\", NOW, executor)\\n    assert stale == snapshot and calls == []\\n\\n    bad_plan = request(\\\"approved\\\", approval_expires_on=\\\"2025-02-01\\\")\\n    bad_plan[\\\"privacy_plan\\\"][\\\"algorithm\\\"] = \\\"md5\\\"\\n    with pytest.raises(ValueError, match=\\\"PSEUDONYMIZATION_REQUIRED\\\"):\\n        apply_reuse_action(bad_plan, \\\"execute\\\", \\\"alice\\\", NOW, executor)\\n    assert calls == []\\n\\n    retained = request(\\\"approved\\\", approval_expires_on=\\\"2025-02-01\\\")\\n    retained[\\\"retention_until\\\"] = \\\"2024-12-31\\\"\\n    with pytest.raises(ValueError, match=\\\"RETENTION_EXPIRED\\\"):\\n        apply_reuse_action(retained, \\\"execute\\\", \\\"alice\\\", NOW, executor)\\n    assert calls == []\\n\\n\\ndef test_repeated_execution_is_invalid_state_without_second_call():\\n    calls = []\\n\\n    def executor(approved):\\n        calls.append(approved)\\n        return {\\\"rows\\\": 1}\\n\\n    executed = apply_reuse_action(\\n        request(\\\"approved\\\", approval_expires_on=\\\"2025-02-01\\\"),\\n        \\\"execute\\\",\\n        \\\"alice\\\",\\n        NOW,\\n        executor,\\n    )\\n    assert executed[\\\"status\\\"] == \\\"executed\\\"\\n    snapshot = deepcopy(executed)\\n    with pytest.raises(ValueError, match=\\\"INVALID_STATE\\\"):\\n        apply_reuse_action(executed, \\\"execute\\\", \\\"alice\\\", NOW, executor)\\n    assert len(calls) == 1\\n    assert executed == snapshot\\n\\n\\ndef test_executor_mutation_cannot_leak_into_result():\\n    def executor(approved):\\n        approved[\\\"metadata\\\"][\\\"quality_score\\\"] = 0\\n        approved[\\\"history\\\"].append({\\\"action\\\": \\\"fake\\\"})\\n        approved[\\\"privacy_plan\\\"][\\\"fields\\\"].append(\\\"leak\\\")\\n        return {\\\"rows\\\": approved[\\\"metadata\\\"][\\\"quality_score\\\"]}\\n\\n    approved = request(\\\"approved\\\", approval_expires_on=\\\"2025-02-01\\\")\\n    executed = apply_reuse_action(approved, \\\"execute\\\", \\\"alice\\\", NOW, executor)\\n    assert executed[\\\"metadata\\\"][\\\"quality_score\\\"] == 0.95\\n    assert executed[\\\"privacy_plan\\\"][\\\"fields\\\"] == FIELDS\\n    assert [entry[\\\"action\\\"] for entry in executed[\\\"history\\\"]] == [\\\"execute\\\"]\\n    assert approved[\\\"status\\\"] == \\\"approved\\\"\\n\\n\\ndef test_failed_executor_leaves_caller_untouched_and_history_unchanged():\\n    approved = request(\\n        \\\"approved\\\",\\n        approval_expires_on=\\\"2025-02-01\\\",\\n        history=[{\\\"action\\\": \\\"approve\\\", \\\"actor\\\": \\\"bob\\\", \\\"at\\\": \\\"2025-01-01T12:00:00Z\\\"}],\\n    )\\n    snapshot = deepcopy(approved)\\n\\n    def executor(approved_request):\\n        raise RuntimeError(\\\"boom\\\")\\n\\n    with pytest.raises(ValueError, match=\\\"EXECUTION_FAILED\\\"):\\n        apply_reuse_action(approved, \\\"execute\\\", \\\"alice\\\", NOW, executor)\\n    assert approved == snapshot\\n    assert [entry[\\\"action\\\"] for entry in approved[\\\"history\\\"]] == [\\\"approve\\\"]\\n\\n\\ndef test_history_preserves_existing_entries_and_chronology():\\n    candidate = request(\\n        history=[{\\\"action\\\": \\\"imported\\\", \\\"actor\\\": \\\"system\\\", \\\"at\\\": \\\"2024-12-01T00:00:00Z\\\"}]\\n    )\\n    submitted = apply_reuse_action(candidate, \\\"submit\\\", \\\"alice\\\", NOW)\\n    approved = apply_reuse_action(submitted, \\\"approve\\\", \\\"bob\\\", NOW + timedelta(days=1))\\n    executed = apply_reuse_action(\\n        approved, \\\"execute\\\", \\\"alice\\\", NOW + timedelta(days=2), ok_executor\\n    )\\n    assert [entry[\\\"action\\\"] for entry in executed[\\\"history\\\"]] == [\\n        \\\"imported\\\",\\n        \\\"submit\\\",\\n        \\\"approve\\\",\\n        \\\"execute\\\",\\n    ]\\n    assert [entry[\\\"at\\\"] for entry in executed[\\\"history\\\"][1:]] == [\\n        \\\"2025-01-01T12:00:00Z\\\",\\n        \\\"2025-01-02T12:00:00Z\\\",\\n        \\\"2025-01-03T12:00:00Z\\\",\\n    ]\\n    assert candidate[\\\"history\\\"] == [\\n        {\\\"action\\\": \\\"imported\\\", \\\"actor\\\": \\\"system\\\", \\\"at\\\": \\\"2024-12-01T00:00:00Z\\\"}\\n    ]\\n\\n\\ndef test_reject_and_expire_paths():\\n    rejected = apply_reuse_action(request(\\\"submitted\\\"), \\\"reject\\\", \\\"bob\\\", NOW)\\n    assert rejected[\\\"status\\\"] == \\\"rejected\\\"\\n    assert rejected[\\\"history\\\"][-1] == {\\n        \\\"action\\\": \\\"reject\\\",\\n        \\\"actor\\\": \\\"bob\\\",\\n        \\\"at\\\": \\\"2025-01-01T12:00:00Z\\\",\\n    }\\n    with pytest.raises(ValueError, match=\\\"INVALID_STATE\\\"):\\n        apply_reuse_action(rejected, \\\"approve\\\", \\\"bob\\\", NOW)\\n\\n    executed_like = request(\\\"executed\\\", approval_expires_on=\\\"2025-02-01\\\")\\n    with pytest.raises(ValueError, match=\\\"INVALID_STATE\\\"):\\n        apply_reuse_action(executed_like, \\\"expire\\\", \\\"system\\\", NOW)\\n\\n\\ndef test_metadata_missing_or_not_mapping():\\n    with pytest.raises(ValueError, match=\\\"METADATA_REQUIRED\\\"):\\n        apply_reuse_action(request(\\\"submitted\\\", metadata=None), \\\"approve\\\", \\\"bob\\\", NOW)\\n    with pytest.raises(ValueError, match=\\\"METADATA_REQUIRED\\\"):\\n        apply_reuse_action(request(\\\"submitted\\\", metadata=[]), \\\"approve\\\", \\\"bob\\\", NOW)\\n\"}"
+   }
+  ],
+  "usage": {
+   "input": 9234,
+   "output": 5762,
+   "reasoning": 3982,
+   "cache_read": 9138,
+   "cache_write": 94
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "wrote tests/test_governance_extra.py (6931 chars)"
+  ]
+ },
+ {
+  "call": 13,
+  "t": 250.82,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_588f41d0a4455eaea20fe182314df4ed",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance_extra.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 11034,
+   "output": 19,
+   "reasoning": 0,
+   "cache_read": 9232,
+   "cache_write": 1800
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........                                                               [100%]\n"
+  ]
+ },
+ {
+  "call": 14,
+  "t": 253.49,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_fc60216d99b65d52aebaf1b5638c6caf",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q\"}"
+   },
+   {
+    "id": "call_556b656c8a6a59329681016a305a9d75",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py tests/test_governance_extra.py -q -W error\"}"
+   }
+  ],
+  "usage": {
+   "input": 11070,
+   "output": 38,
+   "reasoning": 0,
+   "cache_read": 11032,
+   "cache_write": 36
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.........................................................                [100%]\n",
+   "exit code 0\n....................                                                     [100%]\n"
+  ]
+ },
+ {
+  "call": 15,
+  "t": 298.13,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b221b5d460aa5ace97228785dc659157",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_governance_extra.py\", \"old_string\": \"def test_metadata_missing_or_not_mapping():\", \"new_string\": \"def test_executor_must_return_a_dict():\\n    approved = request(\\\"approved\\\", approval_expires_on=\\\"2025-02-01\\\")\\n    snapshot = deepcopy(approved)\\n    with pytest.raises(ValueError, match=\\\"EXECUTION_FAILED\\\"):\\n        apply_reuse_action(approved, \\\"execute\\\", \\\"alice\\\", NOW, lambda approved: [\\\"not\\\", \\\"a\\\", \\\"dict\\\"])\\n    assert approved == snapshot\\n\\n\\ndef test_metadata_missing_or_not_mapping():\"}"
+   }
+  ],
+  "usage": {
+   "input": 11140,
+   "output": 4368,
+   "reasoning": 4240,
+   "cache_read": 11068,
+   "cache_write": 70
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_governance_extra.py"
+  ]
+ },
+ {
+  "call": 16,
+  "t": 299.02,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_78bdb7c9b2af5f959c0d177e954bd8cd",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance_extra.py -q\"}"
+   },
+   {
+    "id": "call_bb83d9f475945ba8b674c58e752ae84f",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q\"}"
+   }
+  ],
+  "usage": {
+   "input": 11281,
+   "output": 29,
+   "reasoning": 0,
+   "cache_read": 11138,
+   "cache_write": 141
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...........                                                              [100%]\n",
+   "exit code 0\n..........................................................               [100%]\n"
+  ]
+ },
+ {
+  "call": 17,
+  "t": 342.31,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_24ab26c4e0975dd299765b85b1462720",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_governance_extra.py\", \"old_string\": \"from copy import deepcopy\\nfrom datetime import datetime, timedelta, timezone\", \"new_string\": \"\\\"\\\"\\\"Extended edge-case coverage for the synthetic data-reuse workflow.\\\"\\\"\\\"\\n\\nfrom copy import deepcopy\\nfrom datetime import datetime, timedelta, timezone\"}"
+   }
+  ],
+  "usage": {
+   "input": 11342,
+   "output": 4227,
+   "reasoning": 4159,
+   "cache_read": 11279,
+   "cache_write": 61
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_governance_extra.py"
+  ]
+ },
+ {
+  "call": 18,
+  "t": 342.99,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_65d0b7667c975529887c6a004107ed87",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q\"}"
+   }
+  ],
+  "usage": {
+   "input": 11423,
+   "output": 11,
+   "reasoning": 0,
+   "cache_read": 11340,
+   "cache_write": 81
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........................................................               [100%]\n"
+  ]
+ },
+ {
+  "call": 19,
+  "t": 359.45,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_6ab92b17422b5e74a5995cb1f49de5ca",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/governance.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 11452,
+   "output": 1566,
+   "reasoning": 1550,
+   "cache_read": 11421,
+   "cache_write": 29
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,"
+  ]
+ },
+ {
+  "call": 20,
+  "t": 384.46,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_3e4f76d0c39e55d8bd80cc61b598ba8a",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"--version\"}"
+   },
+   {
+    "id": "call_79e2179b85765e79bb437f411e82faa8",
+    "name": "list_files",
+    "arguments": "{\"path\": \"tests\"}"
+   }
+  ],
+  "usage": {
+   "input": 12762,
+   "output": 2419,
+   "reasoning": 2397,
+   "cache_read": 11450,
+   "cache_write": 1310
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\npytest 9.2.0\n",
+   "tests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_governance_extra.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py"
+  ]
+ },
+ {
+  "call": 21,
+  "t": 404.89,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_01468f60ccf05b788bb72d7f6f676481",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q -W error\"}"
+   },
+   {
+    "id": "call_5612f04c4faf5460bf8496852703a80d",
+    "name": "read_file",
+    "arguments": "{\"path\": \"tests/test_governance_extra.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 12854,
+   "output": 1969,
+   "reasoning": 1939,
+   "cache_read": 12760,
+   "cache_write": 92
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........................................................               [100%]\n",
+   "\"\"\"Extended edge-case coverage for the synthetic data-reuse workflow.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\n\nimport pytest\n\nfrom trialops.governance import apply_reuse_action\n\n\nNOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)\nFIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef request(status=\"draft\", **changes):\n    purpose = changes.get(\"purpose\", \"synthetic methods research\")\n    value = {\n        \"id\": \"reuse-001\",\n        \"requester\": \"alice\",\n        \"reviewer\": \"bob\",\n        \"purpose\": purpose,\n        \"status\": status,\n        \"retention_until\": \"2025-06-30\",\n        \"privacy_plan\": {\n            \"algorithm\": \"hmac-sha256\",\n            \"domain\": purpose,\n            \"fields\": list(FIELDS),\n        },\n        \"metadata\": {\"representative\": True, \"complete\": True, \"quality_score\": 0.95},\n        \"history\": [],\n    }\n    value.update(changes)\n    return value\n\n\ndef ok_executor(approved):\n    return {\"receipt\": \"r\"}\n\n\ndef test_non_utc_now_is_normalized():\n    zone = timezone(timedelta(hours=5, minutes=30))\n    local = datetime(2025, 1, 1, 17, 30, tzinfo=zone)\n    out = apply_reuse_action(request(), \"submit\", \"alice\", local)\n    assert out[\"history\"][-1][\"at\"] == \"2025-01-01T12:00:00Z\"\n\n\ndef test_wrong_privacy_plan_domain_and_fields_rejected():\n    plan = request(\"submitted\")\n    plan[\"privacy_plan\"][\"domain\"] = \"other purpose\"\n    with pytest.raises(ValueError, match=\"PSEUDONYMIZATION_REQUIRED\"):\n        apply_reuse_action(plan, \"approve\", \"bob\", NOW)\n\n    fields = request(\"submitted\")\n    fields[\"privacy_plan\"][\"fields\"] = [\"pseudonym\"]\n    with pytest.raises(ValueError, match=\"PSEUDONYMIZATION_REQUIRED\"):\n        apply_reuse_action(fields, \"approve\", \"bob\", NOW)\n\n    legacy = request(\"submitted\", pseudonymized=True)\n    del legacy[\"privacy_plan\"]\n    with pytest.raises(ValueError, match=\"PSEUDONYMIZATION_REQUIRED\"):\n        apply_reuse_action(legacy, \"approve\", \"bob\", NOW)\n\n\ndef test_boolean_quality_score_is_not_accepted():\n    candidate = request(\"submitted\")\n    candidate[\"metadata\"][\"quality_score\"] = True\n    with pytest.raises(ValueError, match=\"METADATA_REQUIRED\"):\n        apply_reuse_action(candidate, \"approve\", \"bob\", NOW)\n\n\ndef test_execute_failure_paths_never_call_executor_and_are_atomic():\n    calls = []\n\n    def executor(approved):\n        calls.append(approved)\n        return {}\n\n    stale = request(\"approved\", approval_expires_on=\"2024-12-31\")\n    snapshot = deepcopy(stale)\n    with pytest.raises(ValueError, match=\"APPROVAL_EXPIRED\"):\n        apply_reuse_action(stale, \"execute\", \"alice\", NOW, executor)\n    assert stale == snapshot and calls == []\n\n    bad_plan = request(\"approved\", approval_expires_on=\"2025-02-01\")\n    bad_plan[\"privacy_plan\"][\"algorithm\"] = \"md5\"\n    with pytest.raises(ValueError, match=\"PSEUDONYMIZATION_REQUIRED\"):\n        apply_reuse_action(bad_plan, \"execute\", \"alice\", NOW, executor)\n    assert calls == []\n\n    retained = request(\"approved\", appr"
+  ]
+ },
+ {
+  "call": 22,
+  "t": 407.89,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_e4b1c2bde4015916b9e003fdd3b0f706",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_governance_extra.py\", \"old_string\": \"def test_executor_must_return_a_dict():\\n    approved = request(\\\"approved\\\", approval_expires_on=\\\"2025-02-01\\\")\\n    snapshot = deepcopy(approved)\\n    with pytest.raises(ValueError, match=\\\"EXECUTION_FAILED\\\"):\\n        apply_reuse_action(approved, \\\"execute\\\", \\\"alice\\\", NOW, lambda approved: [\\\"not\\\", \\\"a\\\", \\\"dict\\\"])\\n    assert approved == snapshot\", \"new_string\": \"def test_executor_must_return_a_dict():\\n    approved = request(\\\"approved\\\", approval_expires_on=\\\"2025-02-01\\\")\\n    snapshot = deepcopy(approved)\\n\\n    def bad_executor(approved_request):\\n        return [\\\"not\\\", \\\"a\\\", \\\"dict\\\"]\\n\\n    with pytest.raises(ValueError, match=\\\"EXECUTION_FAILED\\\"):\\n        apply_reuse_action(approved, \\\"execute\\\", \\\"alice\\\", NOW, bad_executor)\\n    assert approved == snapshot\"}"
+   }
+  ],
+  "usage": {
+   "input": 14758,
+   "output": 204,
+   "reasoning": 0,
+   "cache_read": 12852,
+   "cache_write": 1904
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_governance_extra.py"
+  ]
+ },
+ {
+  "call": 23,
+  "t": 409.83,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_21fc7a87b439589388864e6205cc8da1",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_governance_extra.py\", \"old_string\": \"def test_history_preserves_existing_entries_and_chronology():\\n    candidate = request(\\n        history=[{\\\"action\\\": \\\"imported\\\", \\\"actor\\\": \\\"system\\\", \\\"at\\\": \\\"2024-12-01T00:00:00Z\\\"}]\\n    )\", \"new_string\": \"def test_history_preserves_existing_entries_and_chronology():\\n    existing = [{\\\"action\\\": \\\"imported\\\", \\\"actor\\\": \\\"system\\\", \\\"at\\\": \\\"2024-12-01T00:00:00Z\\\"}]\\n    candidate = request(history=deepcopy(existing))\"}"
+   }
+  ],
+  "usage": {
+   "input": 14975,
+   "output": 140,
+   "reasoning": 0,
+   "cache_read": 14756,
+   "cache_write": 217
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_governance_extra.py"
+  ]
+ },
+ {
+  "call": 24,
+  "t": 411.22,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_12a443c7164a5f27a6ad5fe9ddca3d88",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_governance_extra.py\", \"old_string\": \"    assert candidate[\\\"history\\\"] == [\\n        {\\\"action\\\": \\\"imported\\\", \\\"actor\\\": \\\"system\\\", \\\"at\\\": \\\"2024-12-01T00:00:00Z\\\"}\\n    ]\", \"new_string\": \"    assert candidate[\\\"history\\\"] == existing\"}"
+   }
+  ],
+  "usage": {
+   "input": 15128,
+   "output": 79,
+   "reasoning": 0,
+   "cache_read": 14973,
+   "cache_write": 153
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_governance_extra.py"
+  ]
+ },
+ {
+  "call": 25,
+  "t": 411.94,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_9f303b34497851519ac789c88cf8d324",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q -W error\"}"
+   }
+  ],
+  "usage": {
+   "input": 15220,
+   "output": 14,
+   "reasoning": 0,
+   "cache_read": 15126,
+   "cache_write": 92
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........................................................               [100%]\n"
+  ]
+ },
+ {
+  "call": 26,
+  "t": 465.81,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_3d16b433289655da8777236c9ce094ca",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/governance.py\", \"old_string\": \"    \\\"\\\"\\\"Apply one action to a deep copy of a synthetic reuse request.\\\"\\\"\\\"\\n    if not isinstance(request, dict):\\n        raise TypeError(\\\"request must be a dict\\\")\\n    result = copy.deepcopy(request)\", \"new_string\": \"    \\\"\\\"\\\"Apply one action to a deep copy of a synthetic reuse request.\\n\\n    The caller's mapping is never mutated: every action operates on a deep\\n    copy and only a fully successful action returns a mutated result, so a\\n    rejected action leaves no partial state or history entry behind. The\\n    optional ``executor`` is invoked exactly once, with its own deep copy of\\n    the approved request, and its returned dict is stored as\\n    ``execution_result``; a failing executor raises ``EXECUTION_FAILED``\\n    without ever reporting the request as executed.\\n    \\\"\\\"\\\"\\n    if not isinstance(request, Mapping):\\n        raise TypeError(\\\"request must be a dict\\\")\\n    result = copy.deepcopy(dict(request))\"}"
+   }
+  ],
+  "usage": {
+   "input": 15252,
+   "output": 5302,
+   "reasoning": 5091,
+   "cache_read": 15218,
+   "cache_write": 32
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/governance.py"
+  ]
+ },
+ {
+  "call": 27,
+  "t": 467.13,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_c282e1d87c7c54f1a2d2a4355a8b88a7",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q -W error\"}"
+   },
+   {
+    "id": "call_03115b796bff51b49f0da0361c2597cd",
+    "name": "read_file",
+    "arguments": "{\"path\": \"tests/test_governance.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 15475,
+   "output": 29,
+   "reasoning": 0,
+   "cache_read": 15250,
+   "cache_write": 223
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........................................................               [100%]\n",
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\n\nimport pytest\n\nfrom trialops.governance import apply_reuse_action\n\n\nNOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)\n\n\ndef request(status=\"draft\", **changes):\n    purpose = changes.get(\"purpose\", \"synthetic methods research\")\n    value = {\n        \"id\": \"reuse-001\",\n        \"requester\": \"alice\",\n        \"reviewer\": \"bob\",\n        \"purpose\": purpose,\n        \"status\": status,\n        \"retention_until\": \"2025-06-30\",\n        \"privacy_plan\": {\n            \"algorithm\": \"hmac-sha256\",\n            \"domain\": purpose,\n            \"fields\": [\"pseudonym\", \"country\", \"birth_year\", \"visits\"],\n        },\n        \"metadata\": {\n            \"representative\": True,\n            \"complete\": True,\n            \"quality_score\": 0.95,\n        },\n        \"history\": [],\n    }\n    value.update(changes)\n    return value\n\n\ndef successful_executor(approved_request):\n    return {\"receipt\": \"synthetic-execution-001\"}\n\n\ndef test_full_workflow_normalizes_history_and_deep_copies():\n    original = request(history=[{\"action\": \"imported\", \"nested\": {\"value\": 1}}])\n    snapshot = deepcopy(original)\n    executor_calls = []\n\n    def executor(approved_request):\n        executor_calls.append(approved_request)\n        approved_request[\"metadata\"][\"quality_score\"] = 0\n        return {\"rows\": 3}\n\n    submitted = apply_reuse_action(original, \"submit\", \"alice\", NOW)\n    assert original == snapshot\n    assert submitted is not original\n    assert submitted[\"metadata\"] is not original[\"metadata\"]\n    assert submitted[\"history\"][0] is not original[\"history\"][0]\n    assert submitted[\"history\"][-1] == {\n        \"action\": \"submit\",\n        \"actor\": \"alice\",\n        \"at\": \"2025-01-01T12:00:00Z\",\n    }\n\n    approved = apply_reuse_action(submitted, \"approve\", \"bob\", NOW + timedelta(days=1))\n    assert approved[\"approval_expires_on\"] == \"2025-02-01\"\n    executed = apply_reuse_action(\n        approved, \"execute\", \"alice\", NOW + timedelta(days=2), executor\n    )\n    assert executed[\"status\"] == \"executed\"\n    assert executed[\"execution_result\"] == {\"rows\": 3}\n    assert len(executor_calls) == 1\n    assert executor_calls[0][\"status\"] == \"approved\"\n    assert approved[\"status\"] == \"approved\"\n    assert approved[\"metadata\"][\"quality_score\"] == 0.95\n    assert \"execution_result\" not in approved\n    assert [entry[\"action\"] for entry in executed[\"history\"][-3:]] == [\n        \"submit\",\n        \"approve\",\n        \"execute\",\n    ]\n    assert [entry[\"at\"] for entry in executed[\"history\"][-3:]] == [\n        \"2025-01-01T12:00:00Z\",\n        \"2025-01-02T12:00:00Z\",\n        \"2025-01-03T12:00:00Z\",\n    ]\n\n\n@pytest.mark.parametrize(\n    (\"status\", \"action\", \"actor\"),\n    [\n        (\"draft\", \"submit\", \"bob\"),\n        (\"submitted\", \"approve\", \"alice\"),\n        (\"submitted\", \"reject\", \"alice\"),\n        (\"approved\", \"execute\", \"bob\"),\n    ],\n)\ndef test_invalid_roles_raise_permission_error(status, action, actor):\n    candidate = request(status,"
+  ]
+ },
+ {
+  "call": 28,
+  "t": 470.18,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_aef2d6bcc58153119561ffa448eecf7a",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/governance.py\", \"old_string\": \"    if not isinstance(request, Mapping):\\n        raise TypeError(\\\"request must be a dict\\\")\\n    result = copy.deepcopy(dict(request))\\n    if not isinstance(action, str) or action not in _ACTIONS:\\n        raise ValueError(\\\"INVALID_ACTION\\\")\\n    now_utc = _aware_utc(now)\\n    history = result.get(\\\"history\\\")\\n    if not isinstance(history, list):\\n        raise ValueError(\\\"INVALID_STATE\\\")\", \"new_string\": \"    if not isinstance(request, Mapping):\\n        raise TypeError(\\\"request must be a dict\\\")\\n    result = copy.deepcopy(dict(request))\\n    if not isinstance(action, str) or action not in _ACTIONS:\\n        raise ValueError(\\\"INVALID_ACTION\\\")\\n    now_utc = _aware_utc(now)\\n    history = result.get(\\\"history\\\")\\n    if not isinstance(history, list):\\n        raise ValueError(\\\"INVALID_STATE\\\")\\n\\n    # All checks that can reject the action run before any mutation, so a\\n    # failure never leaves a partially updated request or a history entry.\"}"
+   }
+  ],
+  "usage": {
+   "input": 17155,
+   "output": 221,
+   "reasoning": 0,
+   "cache_read": 15473,
+   "cache_write": 1680
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/governance.py"
+  ]
+ },
+ {
+  "call": 29,
+  "t": 471.17,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_96af78ded0b85d958dac34557a598e8f",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q -W error\"}"
+   },
+   {
+    "id": "call_f8a6057a32b152db96bf7ce36c5cf000",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py tests/test_governance_extra.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 17388,
+   "output": 38,
+   "reasoning": 0,
+   "cache_read": 17153,
+   "cache_write": 233
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........................................................               [100%]\n",
+   "exit code 0\n.....................                                                    [100%]\n"
+  ]
+ },
+ {
+  "call": 30,
+  "t": 472.56,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_deb91a30e06b551a88bfdcc089fbe6f8",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance.py -q\"}"
+   },
+   {
+    "id": "call_79bd98b9363c5556b41ef8cbb588527b",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_governance_extra.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 17458,
+   "output": 36,
+   "reasoning": 0,
+   "cache_read": 17386,
+   "cache_write": 70
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........                                                               [100%]\n",
+   "exit code 0\n...........                                                              [100%]\n"
+  ]
+ }
+]

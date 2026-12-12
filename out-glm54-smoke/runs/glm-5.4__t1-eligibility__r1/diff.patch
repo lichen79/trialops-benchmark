@@ -1,0 +1,92 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_eligibility.py b/tests/test_eligibility.py
+--- a/tests/test_eligibility.py	2026-11-13 14:56:26
++++ b/tests/test_eligibility.py	2026-12-12 00:33:53
+@@ -109,3 +109,88 @@
+ 
+     with pytest.raises(ValueError, match="on"):
+         evaluate_subject(make_subject(), make_protocol(), "2024-06-15")
++
++
++def test_consent_signed_on_valid_from_is_valid_and_earlier_is_missing():
++    protocol = make_protocol()
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2", "signed_on": "2024-01-01"}]
++    assert evaluate_subject(subject, protocol, date(2024, 6, 15))["eligible"] is True
++
++    subject["consents"] = [{"version": "v2", "signed_on": "2023-12-31"}]
++    result = evaluate_subject(subject, protocol, date(2024, 6, 15))
++    assert result == {
++        "eligible": False,
++        "reasons": ["CONSENT_MISSING"],
++        "consent_version": "v2",
++    }
++
++
++def test_consent_signed_after_evaluation_date_is_ignored():
++    subject = make_subject()
++    subject["consents"] = [
++        {"version": "v1", "signed_on": "2024-05-01"},
++        {"version": "v2", "signed_on": "2024-06-16"},
++    ]
++
++    result = evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
++
++    assert result == {
++        "eligible": False,
++        "reasons": ["CONSENT_VERSION"],
++        "consent_version": "v1",
++    }
++
++    subject["consents"] = [{"version": "v2", "signed_on": "2024-06-16"}]
++    assert evaluate_subject(subject, make_protocol(), date(2024, 6, 15)) == {
++        "eligible": False,
++        "reasons": ["CONSENT_MISSING"],
++        "consent_version": None,
++    }
++
++
++def test_lab_boundaries_are_inclusive_per_protocol_lab_order():
++    protocol = make_protocol()
++    subject = make_subject()
++    subject["labs"] = {"A": 1, "Z": 20}
++    assert evaluate_subject(subject, protocol, date(2024, 6, 15))["eligible"] is True
++
++    subject["labs"] = {"A": 0.5, "Z": 20.5}
++    assert evaluate_subject(subject, protocol, date(2024, 6, 15))["reasons"] == [
++        "LAB_A_LOW",
++        "LAB_Z_HIGH",
++    ]
++
++
++def test_subject_labs_not_in_protocol_are_ignored():
++    subject = make_subject()
++    subject["labs"] = {"A": 2, "Z": 15, "UNUSED": 999}
++
++    assert evaluate_subject(subject, make_protocol(), date(2024, 6, 15))["eligible"] is True
++
++
++def test_malformed_optional_shapes_raise_field_naming_value_errors():
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2"}]
++    with pytest.raises(ValueError, match="signed_on"):
++        evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
++
++    subject = make_subject()
++    subject["flags"] = "DO_NOT_ENROLL"
++    with pytest.raises(ValueError, match="subject.flags"):
++        evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["labs"] = {"A": [3, 1]}
++    with pytest.raises(ValueError, match=r"labs.A low"):
++        evaluate_subject(make_subject(), protocol, date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["min_age"] = -1
++    with pytest.raises(ValueError, match="min_age"):
++        evaluate_subject(make_subject(), protocol, date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["exclusions"] = [""]
++    with pytest.raises(ValueError, match="exclusions"):
++        evaluate_subject(make_subject(), protocol, date(2024, 6, 15))

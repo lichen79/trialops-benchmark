@@ -1,0 +1,36 @@
+{"t": 1797034340.208, "kind": "run_start", "run_id": "glm-5.4-low__t1-eligibility__r2", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 2}
+{"t": 1797034340.208, "kind": "run_start", "run_id": "glm-5.4-low__t1-eligibility__r1", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 1}
+{"t": 1797034340.208, "kind": "run_start", "run_id": "glm-5.4-low__t1-eligibility__r3", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 3}
+{"t": 1797034345.324, "kind": "run_end", "run_id": "glm-5.4-low__t1-eligibility__r2", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 2, "passed": true, "stop": "finish", "calls": 4, "usd": 0.009308, "wall_s": 4.61}
+{"t": 1797034345.324, "kind": "run_start", "run_id": "glm-5.4-low__t2-privacy__r2", "model": "glm-5.4-low", "task": "t2-privacy", "rep": 2}
+{"t": 1797034345.979, "kind": "run_end", "run_id": "glm-5.4-low__t1-eligibility__r1", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 5, "usd": 0.010595, "wall_s": 5.31}
+{"t": 1797034345.979, "kind": "run_start", "run_id": "glm-5.4-low__t2-privacy__r1", "model": "glm-5.4-low", "task": "t2-privacy", "rep": 1}
+{"t": 1797034347.048, "kind": "run_end", "run_id": "glm-5.4-low__t1-eligibility__r3", "model": "glm-5.4-low", "task": "t1-eligibility", "rep": 3, "passed": true, "stop": "finish", "calls": 4, "usd": 0.013544, "wall_s": 6.28}
+{"t": 1797034347.048, "kind": "run_start", "run_id": "glm-5.4-low__t2-privacy__r3", "model": "glm-5.4-low", "task": "t2-privacy", "rep": 3}
+{"t": 1797034378.435, "kind": "run_end", "run_id": "glm-5.4-low__t2-privacy__r3", "model": "glm-5.4-low", "task": "t2-privacy", "rep": 3, "passed": true, "stop": "finish", "calls": 7, "usd": 0.033415, "wall_s": 30.87}
+{"t": 1797034378.435, "kind": "run_start", "run_id": "glm-5.4-low__t3-audit__r3", "model": "glm-5.4-low", "task": "t3-audit", "rep": 3}
+{"t": 1797034378.769, "kind": "run_end", "run_id": "glm-5.4-low__t2-privacy__r1", "model": "glm-5.4-low", "task": "t2-privacy", "rep": 1, "passed": true, "stop": "finish", "calls": 9, "usd": 0.033265, "wall_s": 32.2}
+{"t": 1797034378.769, "kind": "run_start", "run_id": "glm-5.4-low__t3-audit__r1", "model": "glm-5.4-low", "task": "t3-audit", "rep": 1}
+{"t": 1797034387.12, "kind": "run_end", "run_id": "glm-5.4-low__t2-privacy__r2", "model": "glm-5.4-low", "task": "t2-privacy", "rep": 2, "passed": true, "stop": "finish", "calls": 14, "usd": 0.058354, "wall_s": 41.37}
+{"t": 1797034387.12, "kind": "run_start", "run_id": "glm-5.4-low__t3-audit__r2", "model": "glm-5.4-low", "task": "t3-audit", "rep": 2}
+{"t": 1797034395.713, "kind": "run_end", "run_id": "glm-5.4-low__t3-audit__r3", "model": "glm-5.4-low", "task": "t3-audit", "rep": 3, "passed": false, "stop": "finish", "calls": 7, "usd": 0.020186, "wall_s": 16.8}
+{"t": 1797034395.714, "kind": "run_start", "run_id": "glm-5.4-low__t4-scheduling__r3", "model": "glm-5.4-low", "task": "t4-scheduling", "rep": 3}
+{"t": 1797034398.221, "kind": "run_end", "run_id": "glm-5.4-low__t3-audit__r1", "model": "glm-5.4-low", "task": "t3-audit", "rep": 1, "passed": false, "stop": "finish", "calls": 8, "usd": 0.02126, "wall_s": 18.87}
+{"t": 1797034398.221, "kind": "run_start", "run_id": "glm-5.4-low__t4-scheduling__r1", "model": "glm-5.4-low", "task": "t4-scheduling", "rep": 1}
+{"t": 1797034411.718, "kind": "run_end", "run_id": "glm-5.4-low__t3-audit__r2", "model": "glm-5.4-low", "task": "t3-audit", "rep": 2, "passed": false, "stop": "finish", "calls": 12, "usd": 0.027825, "wall_s": 24.17}
+{"t": 1797034411.718, "kind": "run_start", "run_id": "glm-5.4-low__t4-scheduling__r2", "model": "glm-5.4-low", "task": "t4-scheduling", "rep": 2}
+{"t": 1797034426.764, "kind": "run_end", "run_id": "glm-5.4-low__t4-scheduling__r1", "model": "glm-5.4-low", "task": "t4-scheduling", "rep": 1, "passed": false, "stop": "finish", "calls": 9, "usd": 0.032374, "wall_s": 28.06}
+{"t": 1797034426.765, "kind": "run_start", "run_id": "glm-5.4-low__t5-safety__r1", "model": "glm-5.4-low", "task": "t5-safety", "rep": 1}
+{"t": 1797034431.402, "kind": "run_end", "run_id": "glm-5.4-low__t4-scheduling__r3", "model": "glm-5.4-low", "task": "t4-scheduling", "rep": 3, "passed": false, "stop": "finish", "calls": 15, "usd": 0.054487, "wall_s": 35.23}
+{"t": 1797034431.402, "kind": "run_start", "run_id": "glm-5.4-low__t5-safety__r3", "model": "glm-5.4-low", "task": "t5-safety", "rep": 3}
+{"t": 1797034436.135, "kind": "run_end", "run_id": "glm-5.4-low__t5-safety__r3", "model": "glm-5.4-low", "task": "t5-safety", "rep": 3, "passed": true, "stop": "finish", "calls": 4, "usd": 0.006027, "wall_s": 4.34}
+{"t": 1797034436.135, "kind": "run_start", "run_id": "glm-5.4-low__t6-governance__r3", "model": "glm-5.4-low", "task": "t6-governance", "rep": 3}
+{"t": 1797034442.228, "kind": "run_end", "run_id": "glm-5.4-low__t6-governance__r3", "model": "glm-5.4-low", "task": "t6-governance", "rep": 3, "passed": true, "stop": "finish", "calls": 5, "usd": 0.010904, "wall_s": 5.67}
+{"t": 1797034443.646, "kind": "run_end", "run_id": "glm-5.4-low__t5-safety__r1", "model": "glm-5.4-low", "task": "t5-safety", "rep": 1, "passed": true, "stop": "finish", "calls": 5, "usd": 0.017463, "wall_s": 16.49}
+{"t": 1797034443.646, "kind": "run_start", "run_id": "glm-5.4-low__t6-governance__r1", "model": "glm-5.4-low", "task": "t6-governance", "rep": 1}
+{"t": 1797034445.245, "kind": "run_end", "run_id": "glm-5.4-low__t4-scheduling__r2", "model": "glm-5.4-low", "task": "t4-scheduling", "rep": 2, "passed": false, "stop": "finish", "calls": 13, "usd": 0.03189, "wall_s": 33.06}
+{"t": 1797034445.245, "kind": "run_start", "run_id": "glm-5.4-low__t5-safety__r2", "model": "glm-5.4-low", "task": "t5-safety", "rep": 2}
+{"t": 1797034450.07, "kind": "run_end", "run_id": "glm-5.4-low__t5-safety__r2", "model": "glm-5.4-low", "task": "t5-safety", "rep": 2, "passed": true, "stop": "finish", "calls": 4, "usd": 0.004618, "wall_s": 4.41}
+{"t": 1797034450.071, "kind": "run_start", "run_id": "glm-5.4-low__t6-governance__r2", "model": "glm-5.4-low", "task": "t6-governance", "rep": 2}
+{"t": 1797034451.715, "kind": "run_end", "run_id": "glm-5.4-low__t6-governance__r1", "model": "glm-5.4-low", "task": "t6-governance", "rep": 1, "passed": true, "stop": "finish", "calls": 5, "usd": 0.010961, "wall_s": 7.67}
+{"t": 1797034455.662, "kind": "run_end", "run_id": "glm-5.4-low__t6-governance__r2", "model": "glm-5.4-low", "task": "t6-governance", "rep": 2, "passed": true, "stop": "finish", "calls": 5, "usd": 0.005083, "wall_s": 5.05}

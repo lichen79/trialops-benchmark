@@ -1,0 +1,36 @@
+{"t": 1797032097.372, "kind": "run_start", "run_id": "glm-5.4__t1-eligibility__r3", "model": "glm-5.4", "task": "t1-eligibility", "rep": 3}
+{"t": 1797032097.373, "kind": "run_start", "run_id": "glm-5.4__t1-eligibility__r1", "model": "glm-5.4", "task": "t1-eligibility", "rep": 1}
+{"t": 1797032097.373, "kind": "run_start", "run_id": "glm-5.4__t1-eligibility__r2", "model": "glm-5.4", "task": "t1-eligibility", "rep": 2}
+{"t": 1797032131.502, "kind": "run_end", "run_id": "glm-5.4__t1-eligibility__r3", "model": "glm-5.4", "task": "t1-eligibility", "rep": 3, "passed": true, "stop": "finish", "calls": 8, "usd": 0.027797, "wall_s": 33.74}
+{"t": 1797032131.502, "kind": "run_start", "run_id": "glm-5.4__t2-privacy__r3", "model": "glm-5.4", "task": "t2-privacy", "rep": 3}
+{"t": 1797032172.03, "kind": "run_end", "run_id": "glm-5.4__t1-eligibility__r1", "model": "glm-5.4", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 9, "usd": 0.050141, "wall_s": 74.13}
+{"t": 1797032172.031, "kind": "run_start", "run_id": "glm-5.4__t2-privacy__r1", "model": "glm-5.4", "task": "t2-privacy", "rep": 1}
+{"t": 1797032236.806, "kind": "run_end", "run_id": "glm-5.4__t1-eligibility__r2", "model": "glm-5.4", "task": "t1-eligibility", "rep": 2, "passed": true, "stop": "max_calls", "calls": 30, "usd": 0.121617, "wall_s": 139.04}
+{"t": 1797032236.806, "kind": "run_start", "run_id": "glm-5.4__t2-privacy__r2", "model": "glm-5.4", "task": "t2-privacy", "rep": 2}
+{"t": 1797032579.886, "kind": "run_end", "run_id": "glm-5.4__t2-privacy__r3", "model": "glm-5.4", "task": "t2-privacy", "rep": 3, "passed": true, "stop": "max_calls", "calls": 30, "usd": 0.318839, "wall_s": 447.88}
+{"t": 1797032579.886, "kind": "run_start", "run_id": "glm-5.4__t3-audit__r3", "model": "glm-5.4", "task": "t3-audit", "rep": 3}
+{"t": 1797032606.816, "kind": "run_end", "run_id": "glm-5.4__t2-privacy__r1", "model": "glm-5.4", "task": "t2-privacy", "rep": 1, "passed": true, "stop": "finish", "calls": 27, "usd": 0.296855, "wall_s": 434.37}
+{"t": 1797032606.816, "kind": "run_start", "run_id": "glm-5.4__t3-audit__r1", "model": "glm-5.4", "task": "t3-audit", "rep": 1}
+{"t": 1797032670.993, "kind": "run_end", "run_id": "glm-5.4__t3-audit__r3", "model": "glm-5.4", "task": "t3-audit", "rep": 3, "passed": true, "stop": "finish", "calls": 18, "usd": 0.089334, "wall_s": 90.65}
+{"t": 1797032670.993, "kind": "run_start", "run_id": "glm-5.4__t4-scheduling__r3", "model": "glm-5.4", "task": "t4-scheduling", "rep": 3}
+{"t": 1797032832.766, "kind": "run_end", "run_id": "glm-5.4__t3-audit__r1", "model": "glm-5.4", "task": "t3-audit", "rep": 1, "passed": true, "stop": "max_calls", "calls": 30, "usd": 0.183797, "wall_s": 225.54}
+{"t": 1797032832.767, "kind": "run_start", "run_id": "glm-5.4__t4-scheduling__r1", "model": "glm-5.4", "task": "t4-scheduling", "rep": 1}
+{"t": 1797032905.249, "kind": "run_end", "run_id": "glm-5.4__t2-privacy__r2", "model": "glm-5.4", "task": "t2-privacy", "rep": 2, "passed": true, "stop": "finish", "calls": 17, "usd": 0.358436, "wall_s": 667.99}
+{"t": 1797032905.25, "kind": "run_start", "run_id": "glm-5.4__t3-audit__r2", "model": "glm-5.4", "task": "t3-audit", "rep": 2}
+{"t": 1797033019.794, "kind": "run_end", "run_id": "glm-5.4__t4-scheduling__r3", "model": "glm-5.4", "task": "t4-scheduling", "rep": 3, "passed": false, "stop": "max_calls", "calls": 30, "usd": 0.334527, "wall_s": 348.78}
+{"t": 1797033019.794, "kind": "run_start", "run_id": "glm-5.4__t5-safety__r3", "model": "glm-5.4", "task": "t5-safety", "rep": 3}
+{"t": 1797033131.972, "kind": "run_end", "run_id": "glm-5.4__t3-audit__r2", "model": "glm-5.4", "task": "t3-audit", "rep": 2, "passed": true, "stop": "finish", "calls": 28, "usd": 0.193682, "wall_s": 226.23}
+{"t": 1797033131.972, "kind": "run_start", "run_id": "glm-5.4__t4-scheduling__r2", "model": "glm-5.4", "task": "t4-scheduling", "rep": 2}
+{"t": 1797033179.849, "kind": "run_end", "run_id": "glm-5.4__t4-scheduling__r1", "model": "glm-5.4", "task": "t4-scheduling", "rep": 1, "passed": true, "stop": "max_calls", "calls": 30, "usd": 0.273416, "wall_s": 346.55}
+{"t": 1797033179.85, "kind": "run_start", "run_id": "glm-5.4__t5-safety__r1", "model": "glm-5.4", "task": "t5-safety", "rep": 1}
+{"t": 1797033423.235, "kind": "run_end", "run_id": "glm-5.4__t5-safety__r3", "model": "glm-5.4", "task": "t5-safety", "rep": 3, "passed": false, "stop": "finish", "calls": 28, "usd": 0.297991, "wall_s": 403.32}
+{"t": 1797033423.236, "kind": "run_start", "run_id": "glm-5.4__t6-governance__r3", "model": "glm-5.4", "task": "t6-governance", "rep": 3}
+{"t": 1797033601.131, "kind": "run_end", "run_id": "glm-5.4__t5-safety__r1", "model": "glm-5.4", "task": "t5-safety", "rep": 1, "passed": false, "stop": "max_calls", "calls": 30, "usd": 0.310854, "wall_s": 421.25}
+{"t": 1797033601.131, "kind": "run_start", "run_id": "glm-5.4__t6-governance__r1", "model": "glm-5.4", "task": "t6-governance", "rep": 1}
+{"t": 1797033798.794, "kind": "run_end", "run_id": "glm-5.4__t6-governance__r1", "model": "glm-5.4", "task": "t6-governance", "rep": 1, "passed": true, "stop": "finish", "calls": 14, "usd": 0.117388, "wall_s": 197.24}
+{"t": 1797033815.069, "kind": "run_end", "run_id": "glm-5.4__t4-scheduling__r2", "model": "glm-5.4", "task": "t4-scheduling", "rep": 2, "passed": false, "stop": "max_calls", "calls": 30, "usd": 0.451828, "wall_s": 682.71}
+{"t": 1797033815.069, "kind": "run_start", "run_id": "glm-5.4__t5-safety__r2", "model": "glm-5.4", "task": "t5-safety", "rep": 2}
+{"t": 1797033896.54, "kind": "run_end", "run_id": "glm-5.4__t6-governance__r3", "model": "glm-5.4", "task": "t6-governance", "rep": 3, "passed": true, "stop": "max_calls", "calls": 30, "usd": 0.305661, "wall_s": 472.92}
+{"t": 1797034185.824, "kind": "run_end", "run_id": "glm-5.4__t5-safety__r2", "model": "glm-5.4", "task": "t5-safety", "rep": 2, "passed": true, "stop": "max_calls", "calls": 30, "usd": 0.253207, "wall_s": 370.3}
+{"t": 1797034185.825, "kind": "run_start", "run_id": "glm-5.4__t6-governance__r2", "model": "glm-5.4", "task": "t6-governance", "rep": 2}
+{"t": 1797034320.761, "kind": "run_end", "run_id": "glm-5.4__t6-governance__r2", "model": "glm-5.4", "task": "t6-governance", "rep": 2, "passed": true, "stop": "finish", "calls": 11, "usd": 0.076883, "wall_s": 134.2}

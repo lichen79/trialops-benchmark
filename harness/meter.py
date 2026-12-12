@@ -4,7 +4,9 @@ Prices are USD per 1M tokens, Amazon Bedrock Standard tier, on-demand, as listed
 https://aws.amazon.com/bedrock/pricing/ (snapshot: data-snapshot-2026-11-11/raw-aws-bedrock-pricing.html;
 live route-price audit: 2026-11-13). Ergo prices were verified against
 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html
-on 2026-12-03.
+on 2026-12-03. GLM 5.4 prices were verified against
+https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-zai-glm-5-4.html
+on 2026-12-04.
 `option` is the routing the harness actually uses (Global or US geo cross-region profile).
 """
 
@@ -34,6 +36,10 @@ class Price:
 PRICES: dict[str, Price] = {
     "kimi-k3.1-pro": Price(4.00, 20.00, 0.20, 5.00, "Global CRIS"),
     "glm-5.3": Price(1.848, 5.808, 0.3432, 2.31, "US CRIS"),
+    # AWS GLM 5.4 model card, verified 2026-12-04; cache write has a 30-minute TTL.
+    "glm-5.4": Price(1.40, 4.40, 0.26, 1.75, "Global CRIS"),
+    # Same model and route as glm-5.4, run at low reasoning effort.
+    "glm-5.4-low": Price(1.40, 4.40, 0.26, 1.75, "Global CRIS"),
     # AWS Ergo-1.0 model card, verified 2026-12-03; cache write has a 30-minute TTL.
     "amazon-ergo": Price(1.00, 3.00, 0.03, 1.25, "Global CRIS"),
     "claude-opus-5.5": Price(4.40, 22.00, 0.22, 5.50, "US CRIS"),

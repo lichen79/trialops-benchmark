@@ -15,13 +15,21 @@
   [`out-live/REPORT.md`](out-live/REPORT.md)
 
 Amazon Ergo-1.0 已于 2026-12-03 单独完成实测：**18 次运行通过 15 次，成本 $4.2945**。
-这些运行不改变四模型历史表格。新的五模型默认矩阵为 90 次运行。详见
+这些运行不改变四模型历史表格。详见
 [Ergo 实测报告](out-ergo/REPORT.md)与[集成指南](docs/ERGO.md)。
+
+GLM 5.4 已于 2026-12-12 以两次独立的 18 次运行会话单独完成实测：**max 推理强度
+通过 14/18（$4.0623）**，**low 推理强度通过 12/18（$0.4016）**。这些运行同样不改变
+历史表格。详见 [max 强度实测报告](out-glm54/REPORT.md)、
+[low 强度实测报告](out-glm54-low/REPORT.md)、事先登记的[测量协议](out-glm54/PROTOCOL.md)
+与[集成指南](docs/GLM54.md)。新的六模型默认矩阵为
+**108 次运行：6 个作业 × 6 个模型 × 3 次重复**。
 
 | 模型 | Bedrock 模型 ID | API | 路由与每百万 token 标准标价 |
 |---|---|---|---|
 | Kimi K3.1 Pro Highspeed | `global.moonshotai.kimi-k3.1` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | Global CRIS · 输入 $4 / 输出 $20 / 缓存读取 $0.20 |
 | GLM 5.3 | `us.zai.glm-5.3` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | US CRIS · 输入 $1.848 / 输出 $5.808 / 缓存读取 $0.3432 |
+| GLM 5.4 | `global.zai.glm-5.4` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | Global CRIS · 输入 $1.40 / 输出 $4.40 / 缓存读取 $0.26 / 缓存写入 $1.75（30 分钟） |
 | Amazon Ergo-1.0 | `global.amazon.ergo-1.0` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | Global CRIS · 输入 $1 / 输出 $3 / 缓存读取 $0.03 / 缓存写入 $1.25（30 分钟） |
 | Claude Opus 5.5 | `us.anthropic.claude-opus-5-5` | 经 `ConverseAdapter` 的 Bedrock Converse | US CRIS · $4.40 / $22 / $0.22（Global 标价：$4 / $20 / $0.20） |
 | Claude Fable 5.2 | `global.anthropic.claude-fable-5-2` | 经 `ConverseAdapter` 的 Bedrock Converse | Global CRIS · 输入 $8 / 输出 $40 / 缓存读取 $0.20 |
@@ -56,24 +64,57 @@ Ergo 使用 `global.amazon.ergo-1.0`、中等推理强度，以及相同的提�
 
 成本、失败证据和初始基线注意事项见 [`out-ergo/REPORT.md`](out-ergo/REPORT.md)。
 
-## 五维视图（合并 162 次运行：历史模型各 36 次 + Ergo 18 次）
+## GLM 5.4 独立测量（2026-12-12）
+
+GLM 5.4 使用 `global.zai.glm-5.4`（Global CRIS），以及相同的提示词、工具、限制、
+初始仓库和评分器，按首次运行前写定的[测量协议](out-glm54/PROTOCOL.md)先后运行两次会话：
+`glm-5.4` 使用 `reasoning_effort="max"`（AWS 默认值），`glm-5.4-low` 使用 `"low"`。
+两次会话均无 API 错误、无格式错误。
+
+| 作业 | max 通过 | low 通过 | 隐藏测试通过 / 执行（max · low） |
+|---|---:|---:|---:|
+| t1-eligibility | 3/3 | 3/3 | 57/57 · 57/57 |
+| t2-privacy | 3/3 | 3/3 | 99/99 · 99/99 |
+| t3-audit | 3/3 | 0/3 | 171/171 · 168/171 |
+| t4-scheduling | 1/3 | 0/3 | 49/52 · 73/78 |
+| t5-safety | 1/3 | 3/3 | 15/15 · 45/45 |
+| t6-governance | 3/3 | 3/3 | 135/135 · 135/135 |
+| **合计** | **14/18** | **12/18** | **526/529 · 577/585** |
+| 调用 / 耗时中位数 | 29.0 / 347.7 秒 | 6.0 / 16.6 秒 | |
+| 停止原因 | 9 次 `finish`、9 次 `max_calls` | 18 次 `finish` | |
+| 成本 · 每次通过成本 | $4.0623 · $0.2902 | $0.4016 · $0.0335 | |
+
+max 强度下，四次失败中有三次是因工作区残留临时文件（`manual_check.py`、
+`scratch_probe.py` 等）被评分器判负——与 GLM 5.3 相同的失败类型；第四次触及
+30 次调用上限，t4 有 3 个隐藏测试失败。low 强度下每次运行都干净收尾，但三次
+t3 运行均漏掉 `from_records` 的一个错误契约，三次 t4 运行均未满足钉死的
+`INELIGIBLE:` 格式。注意事项：每种设置仅一次 18 次运行会话，而历史模型各 36 次；
+测量日期不同；GLM 5.4 走 Global CRIS，而 GLM 5.3 走 US CRIS；成本为 Bedrock
+报告的 token 数 × 公开标价，并非 AWS 账单。详见
+[`out-glm54/REPORT.md`](out-glm54/REPORT.md)、
+[`out-glm54-low/REPORT.md`](out-glm54-low/REPORT.md) 与
+[docs/GLM54.md](docs/GLM54.md)。
+
+## 五维视图（合并 198 次运行：历史模型各 36 次 + Ergo 18 次 + GLM 5.4 max 18 次 + GLM 5.4 low 18 次）
 
 | 模型 | 代码正确性 | 需求理解 | 跨模块集成 | 工具调用效率 | 工程交付纪律 |
 |---|---|---|---|---|---|
 | Kimi K3.1 Pro | 1163/1170 (99.4%) | 30/36 | 17/24 | 9.0 次调用 · 36/36 自然结束 | 36/36 |
 | GLM 5.3 | 796/808 (98.5%) | 31/36 | 16/24 | 30.0 次调用 · 7/36 自然结束 | 7/36 |
+| GLM 5.4 (max) | 526/529 (99.4%) | 17/18 | 11/12 | 29.0 次调用 · 9/18 自然结束 | 8/18 |
+| GLM 5.4 (low) | 577/585 (98.6%) | 13/18 | 6/12 | 6.0 次调用 · 18/18 自然结束 | 18/18 |
 | Amazon Ergo-1.0 | 500/500 (100%) | 15/18 | 9/12 | 16.0 次调用 · 14/18 自然结束 | 14/18 |
 | Claude Opus 5.5 | 946/946 (100%) | 30/36 | 17/24 | 6.0 次调用 · 36/36 自然结束 | 35/36 |
 | Claude Fable 5.2 | 1170/1170 (100%) | 36/36 | 24/24 | 5.0 次调用 · 36/36 自然结束 | 36/36 |
 
-Ergo 的得分来自一次 18 次运行会话，其他模型各有 36 次运行。比较归一化比率时，
-应注意这一样本量差异。
+Ergo 与 GLM 5.4 每种设置的得分均来自一次 18 次运行会话，其他模型各有 36 次运行。
+比较归一化比率时，应注意这一样本量差异。
 
-![五个模型的五维雷达图](docs/assets/five-dimensions-radar.zh-CN.png)
+![七个模型的五维雷达图，含 max 与 low 推理强度的 GLM 5.4](docs/assets/five-dimensions-radar.zh-CN.png)
 
 雷达图中，工具调用效率归一化为
 `50 × (1 − 调用中位数 / 30) + 50 × (自然 finish 次数 / 实测运行数)`；
-历史模型的结束率分母为 36，Ergo 为 18。其余各轴均为实测百分比。[PNG 图](docs/assets/five-dimensions-radar.zh-CN.png) ·
+历史模型的结束率分母为 36，Ergo 与 GLM 5.4 每种设置为 18。其余各轴均为实测百分比。[PNG 图](docs/assets/five-dimensions-radar.zh-CN.png) ·
 [数据](docs/assets/five-dimensions-radar.json) ·
 [生成脚本](harness/radar_chart_mpl.py)。
 
@@ -91,6 +132,10 @@ Ergo 的得分来自一次 18 次运行会话，其他模型各有 36 次运行�
   格式，Opus 是 t2 缺失的集成函数——两者在两次会话中均为确定性复现。
 - Ergo 的正确性并列最佳，集成仅落后于 Fable，但三次触顶停止和一次空闲停止
   拉低了效率与交付纪律。每次通过成本 $0.286，仅次于 Kimi；目前仅测量一次 Ergo 会话。
+- max 强度下，GLM 5.4 的需求理解（94.4）与跨模块集成（91.7）得分仅次于 Fable，
+  但与 GLM 5.3 一样会卡在调用上限并残留临时文件（工具调用效率 26.7，交付纪律 44.4）。
+  low 强度下画像反转：工具调用效率 90.0、交付纪律 100.0、跨模块集成 50.0，每次通过
+  成本 $0.0335——为已测最低，但仅来自一次 18 次运行会话。
 - Fable 五个维度全面领先（复合效率得分最高：91.7），代价是花费为 Kimi 的 5.4 倍（$39.96 vs $7.46）。
 
 ## 仓库结构
@@ -105,7 +150,10 @@ reference/      每个作业独立的参考镜像（基准真值；六个镜像�
 out/            官方矩阵结果（2026-11-13，72 次运行）
 out-live/       现场复测结果（2026-11-14，72 次运行）+ REPORT.md
 out-ergo/       独立 Ergo 矩阵（2026-12-03，18 次运行）+ REPORT.md
+out-glm54/      独立 GLM 5.4 max 强度会话（2026-12-12，18 次运行）+ PROTOCOL.md、REPORT.md
+out-glm54-low/  独立 GLM 5.4 low 强度会话（2026-12-12，18 次运行）+ REPORT.md
 out-with-ergo/  五模型组合仪表板数据集（90 次运行）
+out-with-glm54/ 七列组合仪表板数据集：out-with-ergo + 两次 GLM 5.4 会话（126 次运行）+ REPORT.md
 out-opus-us/    官方矩阵引用的 Opus US-CRIS 替代运行集
 out-smoke/      原始冒烟会话；out-smoke-v2/ 验证性冒烟运行
 docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
@@ -119,7 +167,9 @@ docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
 | 测试设计文档 | [docs/TESTDESIGN.md](docs/TESTDESIGN.md) | [docs/TESTDESIGN.zh-CN.md](docs/TESTDESIGN.zh-CN.md) | [docs/TESTDESIGN.fr.md](docs/TESTDESIGN.fr.md) |
 | 最新测量报告 | [out-live/REPORT.md](out-live/REPORT.md) | — | — |
 | Amazon Ergo 集成（配置与新运行流程） | [docs/ERGO.md](docs/ERGO.md) | — | — |
+| GLM 5.4 集成（配置与新运行流程） | [docs/GLM54.md](docs/GLM54.md) | — | — |
 | Amazon Ergo 实测报告（2026-12-03） | [out-ergo/REPORT.md](out-ergo/REPORT.md) | — | — |
+| GLM 5.4 实测报告（2026-12-12，max · low） | [out-glm54/REPORT.md](out-glm54/REPORT.md) · [out-glm54-low/REPORT.md](out-glm54-low/REPORT.md) | — | — |
 
 ## 快速开始
 
@@ -134,7 +184,7 @@ k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1     # 冒烟：单次运行，约 $0.10–0.40
 python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # 实时观察
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # 当前五模型 90 次运行矩阵
+/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # 当前六模型 108 次运行矩阵
 /tmp/p117/venv/bin/python harness/summarize.py                # 汇总结果
 ```
 
@@ -143,18 +193,20 @@ python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # 实时观察
 
 ## 实时仪表板
 
-![包含 Amazon Ergo 的五模型实时基准仪表板](docs/assets/dashboard.png)
+![包含 Amazon Ergo 及 max / low 强度 GLM 5.4 的七列基准仪表板](docs/assets/dashboard.png)
 
 `harness/dashboard.py` 以只读方式实时展示运行进度、各模型通过率与成本、
 每次重复的状态、在途调用和生命周期事件。在第二个终端中启动：
 
 ```bash
-python3 harness/dashboard.py --out out-with-ergo --port 8788
+python3 harness/dashboard.py --out out-with-glm54 --port 8788
 # 打开 http://127.0.0.1:8788
 ```
 
 `--out` 必须指向运行器的 `P117_OUT` 目录，页面每两秒刷新一次。图中为
-live + Ergo 组合数据集（71/90 通过，$45.62），包含 Ergo 模型卡片和矩阵列。
+[`out-with-glm54/`](out-with-glm54/REPORT.md)：已记录的 live + Ergo 数据集与两次 GLM 5.4
+会话在不调用任何模型的情况下合并而成（126 次运行，通过 97 次，按标价 $50.09），每个模型
+各有一张卡片和一列矩阵。五模型视图仍可通过 `--out out-with-ergo` 查看。
 
 ## 安全说明
 
@@ -170,4 +222,4 @@ live + Ergo 组合数据集（71/90 通过，$45.62），包含 Ergo 模型卡�
 
 ## 局限
 
-这是同一仓库中六个更难但仍被明确规约的 Python 作业，而非长周期软件工程。每个作业 3 次重复足以暴露较大的可靠性差距，但无法可靠地区分相差一次运行的模型。统一的提示词与工具集不偏向任何厂商专属智能体框架；厂商自有的编程智能体表现可能不同。GLM 5.3 有企业资格门槛且仅支持跨区域路由。作业、隐藏测试与评分器均为单人编写。
+这是同一仓库中六个更难但仍被明确规约的 Python 作业，而非长周期软件工程。每个作业 3 次重复足以暴露较大的可靠性差距，但无法可靠地区分相差一次运行的模型。统一的提示词与工具集不偏向任何厂商专属智能体框架；厂商自有的编程智能体表现可能不同。GLM 5.3 与 GLM 5.4 均有企业资格门槛且仅支持跨区域路由；GLM 5.4 的结果在很大程度上取决于推理强度设置。作业、隐藏测试与评分器均为单人编写。

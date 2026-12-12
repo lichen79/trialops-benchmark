@@ -43,7 +43,7 @@ python3 harness/dashboard.py --port 8788       # ouvrir http://127.0.0.1:8788
 |---|---|---|
 | Python 3.11 | `taskrepo/pyproject.toml` épingle `>=3.11,<3.12` ; le runtime de notation est 3.11 avec `tzdata==2025.2`. `uv` est le moyen le plus rapide. | `uv python list \| grep 3.11` |
 | Identifiants AWS | Un profil AWS CLI autorisé à appeler Bedrock en **us-west-2**. Ce guide utilise l'espace réservé `<your-aws-profile>` ; remplacez-le partout par le nom de votre profil AWS CLI. | `aws sts get-caller-identity --profile <your-aws-profile>` |
-| Accès modèles Bedrock | Activés en us-west-2 : `global.moonshotai.kimi-k3.1`, `us.zai.glm-5.3`, `us.anthropic.claude-opus-5-5`, `global.anthropic.claude-fable-5-2` (Console → Bedrock → Model access). GLM 5.3 a en outre une porte d'éligibilité entreprise et un routage inter-région uniquement. Pour l'extension Ergo, activez aussi `global.amazon.ergo-1.0` ; voir [ERGO.md](ERGO.md). | Console |
+| Accès modèles Bedrock | Activés en us-west-2 : `global.moonshotai.kimi-k3.1`, `us.zai.glm-5.3`, `us.anthropic.claude-opus-5-5`, `global.anthropic.claude-fable-5-2` (Console → Bedrock → Model access). GLM 5.3 a en outre une porte d'éligibilité entreprise et un routage inter-région uniquement. Pour les extensions Ergo et GLM 5.4, activez aussi `global.amazon.ergo-1.0` et `global.zai.glm-5.4` ; GLM 5.4 exige en outre une éligibilité entreprise. Voir [ERGO.md](ERGO.md) et [GLM54.md](GLM54.md). | Console |
 | Proxy SigV4 `k3eval` | Kimi, GLM et Ergo sont servis sur la surface compatible OpenAI de Bedrock, atteinte via un proxy signant local sur `127.0.0.1:8787`. Les Claude utilisent boto3 Converse directement et n'ont pas besoin du proxy (mais démarrez-le quand même — le harnais y lit le profil AWS). | `ps aux \| grep "k3eval proxy"` |
 | Budget | ≈ 39 $ tarif affiché pour la matrice + ≈ 6 $ de fumée. Le harnais arrête tout nouvel appel à **90 $** (plafond **100 $**). | — |
 
@@ -136,8 +136,9 @@ l'analyse en cinq dimensions.
 
 ## 5. Matrice historique complète (72 exécutions, ≈ 39 $)
 
-Pour l'extension actuelle à cinq modèles et 90 exécutions, voir le
-[guide Ergo](ERGO.md). Pour reproduire la mesure originale à quatre modèles :
+Pour l'extension actuelle à six modèles et 108 exécutions, voir le
+[guide Ergo](ERGO.md) et le [guide GLM 5.4](GLM54.md). Pour reproduire la mesure
+originale à quatre modèles :
 
 ```bash
 /tmp/p117/venv/bin/python harness/run_matrix.py \
@@ -197,7 +198,7 @@ pour les répertoires sans `expected.json` ; le manifeste l'emporte toujours.
 ```
 
 Écrit `out/results.json` et `out/results.md` (et imprime le tableau). Les quatre
-modèles historiques et Ergo sont comptés lorsqu'ils sont présents ; les autres
+modèles historiques, Ergo et GLM 5.4 sont comptés lorsqu'ils sont présents ; les autres
 étiquettes de modèle sont ignorées. Chiffres de la mesure officielle
 (2026-11-13) : Kimi 15/18 (0,257 $/réussite), GLM 9/18 (1,021 $), Opus 15/18
 (0,418 $), Fable 18/18 (1,111 $) ; ré-exécution (2026-11-14) : 14/10/14/18.
@@ -217,7 +218,7 @@ Dans chaque répertoire de sortie (`out/`, `out-smoke-v2/`, tout `P117_OUT`) :
 | `spend.jsonl` | compteur | Une ligne par appel : `usage` normalisé, `usd`, `total_usd` cumulé |
 | `runs/<run_id>/transcript.json` | runner | Contenu verbatim par appel, appels d'outils, résultats, usage |
 | `runs/<run_id>/diff.patch` | runner | `diff -ruN` du dépôt de l'agent vs le départ vierge |
-| `results.json`, `results.md` | agrégateur | Tableaux agrégés des quatre modèles historiques et d'Ergo lorsqu'il est présent |
+| `results.json`, `results.md` | agrégateur | Tableaux agrégés des quatre modèles historiques, d'Ergo et de GLM 5.4 lorsqu'ils sont présents |
 
 Une exécution ne passe que si la suite cachée **et** la suite complète sortent
 en 0, avec ≥ 1 test réussi et zéro skip/xfail/xpass. Tout changement hors

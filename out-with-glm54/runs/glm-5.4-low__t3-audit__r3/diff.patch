@@ -1,0 +1,150 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_audit.py b/tests/test_audit.py
+--- a/tests/test_audit.py	2026-11-13 14:56:35
++++ b/tests/test_audit.py	2026-12-12 01:13:11
+@@ -146,6 +146,100 @@
+     ) == ["HEAD_MISMATCH", "LENGTH_MISMATCH"]
+ 
+ 
++def _chain_with_two():
++    chain = AuditChain()
++    append_event(chain)
++    append_event(chain, "event-2", AT + timedelta(seconds=1))
++    return chain
++
++
++def test_from_records_restore_and_continue():
++    chain = _chain_with_two()
++    restored = AuditChain.from_records(
++        chain.records,
++        expected_head=chain.head(),
++        expected_length=2,
++    )
++    assert restored.head() == chain.head()
++    assert restored.records == chain.records
++    assert restored.records is not chain.records
++
++    continued = restored.append(
++        event_id="event-3",
++        actor="actor-1",
++        action="recorded",
++        at=AT + timedelta(seconds=2),
++        payload={"value": 3},
++    )
++    assert continued["sequence"] == 3
++    assert continued["previous_hash"] == chain.head()
++    assert AuditChain.verify(restored.records) == []
++    with pytest.raises(ValueError, match="unique"):
++        restored.append(
++            event_id="event-2",
++            actor="a",
++            action="b",
++            at=AT + timedelta(seconds=3),
++            payload={},
++        )
++
++
++def test_from_records_deep_copy_independence():
++    chain = _chain_with_two()
++    restored = AuditChain.from_records(
++        chain.records, expected_head=chain.head(), expected_length=2
++    )
++    chain.records[0]["payload"]["value"] = 99
++    assert restored.records[0]["payload"]["value"] == 1
++    assert AuditChain.verify(restored.records) == []
++
++
++def test_from_records_empty_snapshot():
++    restored = AuditChain.from_records(
++        [], expected_head=GENESIS_HASH, expected_length=0
++    )
++    assert restored.head() == GENESIS_HASH
++    record = append_event(restored)
++    assert record["sequence"] == 1
++    assert record["previous_hash"] == GENESIS_HASH
++
++    with pytest.raises(ValueError, match=r"^INVALID_CHAIN:HEAD_MISMATCH$"):
++        AuditChain.from_records([], expected_head="1" * 64, expected_length=0)
++    with pytest.raises(ValueError, match=r"^INVALID_CHAIN:LENGTH_MISMATCH$"):
++        AuditChain.from_records([], expected_head=GENESIS_HASH, expected_length=1)
++
++
++def test_from_records_wrong_anchors_and_truncation():
++    chain = _chain_with_two()
++    with pytest.raises(ValueError, match="HEAD_MISMATCH"):
++        AuditChain.from_records(
++            chain.records, expected_head=GENESIS_HASH, expected_length=2
++        )
++    with pytest.raises(
++        ValueError, match=r"^INVALID_CHAIN:HEAD_MISMATCH,LENGTH_MISMATCH$"
++    ):
++        AuditChain.from_records(
++            chain.records[:1], expected_head=chain.head(), expected_length=2
++        )
++    with pytest.raises(ValueError, match="INVALID_CHAIN"):
++        AuditChain.from_records(object(), expected_head=GENESIS_HASH, expected_length=0)
++
++
++def test_from_records_independent_instances():
++    chain = _chain_with_two()
++    first = AuditChain.from_records(
++        chain.records, expected_head=chain.head(), expected_length=2
++    )
++    second = AuditChain.from_records(
++        chain.records, expected_head=chain.head(), expected_length=2
++    )
++    assert first is not second
++    assert first.records is not second.records
++    first.records[1]["actor"] = "someone-else"
++    assert AuditChain.verify(first.records) == ["BAD_HASH"]
++    assert AuditChain.verify(second.records) == []
++
++
+ def test_independent_golden_record_hash():
+     record = AuditChain().append(
+         event_id="evt-golden",
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/audit.py b/trialops/audit.py
+--- a/trialops/audit.py	2026-11-13 20:17:29
++++ b/trialops/audit.py	2026-12-12 01:13:03
+@@ -129,6 +129,42 @@
+         self.previous_hash = record["hash"]
+         return record
+ 
++    @classmethod
++    def from_records(
++        cls,
++        records: Any,
++        *,
++        expected_head: str,
++        expected_length: int,
++    ) -> "AuditChain":
++        """Restore a chain from a persisted, trusted snapshot."""
++
++        materialized: Any
++        try:
++            materialized = list(records)
++        except (TypeError, ValueError):
++            materialized = None
++
++        chain = cls()
++        if materialized is None:
++            errors = ["INVALID_CHAIN_INPUT"]
++        else:
++            errors = cls.verify(
++                materialized,
++                expected_head=expected_head,
++                expected_length=expected_length,
++            )
++        if errors:
++            raise ValueError("INVALID_CHAIN:" + ",".join(sorted(errors)))
++
++        chain.records = deepcopy(materialized)
++        chain._event_ids = {record["event_id"] for record in chain.records}
++        if chain.records:
++            chain.previous_hash = chain.records[-1]["hash"]
++        else:
++            chain.previous_hash = GENESIS_HASH
++        return chain
++
+     @staticmethod
+     def verify(
+         records: Any,

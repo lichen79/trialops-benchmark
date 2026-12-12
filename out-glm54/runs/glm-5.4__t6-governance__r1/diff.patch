@@ -1,0 +1,73 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-12 01:03:11
+@@ -179,3 +179,64 @@
+         apply_reuse_action(request("approved"), "submit", "alice", NOW)
+     with pytest.raises(ValueError, match="INVALID_NOW"):
+         apply_reuse_action(request(), "submit", "alice", datetime(2025, 1, 1))
++
++
++def test_repeated_execution_is_invalid_state_without_second_executor_call():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    calls = []
++
++    def executor(approved_request):
++        calls.append(approved_request)
++        return {"receipt": "synthetic-execution-001"}
++
++    executed = apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    assert executed["status"] == "executed"
++
++    with pytest.raises(ValueError, match="INVALID_STATE"):
++        apply_reuse_action(executed, "execute", "alice", NOW, executor)
++    assert len(calls) == 1
++    assert executed["execution_result"] == {"receipt": "synthetic-execution-001"}
++
++
++def test_failed_approval_leaves_the_caller_untouched():
++    original = request("submitted", reviewer="alice")
++    snapshot = deepcopy(original)
++    with pytest.raises(ValueError, match="SELF_REVIEW"):
++        apply_reuse_action(original, "approve", "alice", NOW)
++    assert original == snapshot
++    assert "approval_expires_on" not in original
++
++
++def test_executor_result_is_deep_copied_and_history_is_utc_normalized():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    payload = {"nested": {"rows": [1, 2]}}
++
++    executed = apply_reuse_action(
++        approved, "execute", "alice", NOW, lambda approved_request: payload
++    )
++    assert executed["execution_result"] == payload
++    assert executed["execution_result"] is not payload
++    assert executed["execution_result"]["nested"] is not payload["nested"]
++
++    offset_now = datetime(2025, 1, 2, 1, 0, tzinfo=timezone(timedelta(hours=13)))
++    submitted = apply_reuse_action(request(), "submit", "alice", offset_now)
++    assert submitted["history"][-1]["at"] == "2025-01-01T12:00:00Z"
++
++
++def test_non_dict_executor_result_fails_atomically():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    with pytest.raises(ValueError, match="EXECUTION_FAILED"):
++        apply_reuse_action(
++            approved, "execute", "alice", NOW, lambda approved_request: ["not-a-dict"]
++        )
++    assert approved["status"] == "approved"
++    assert approved["history"] == []
++
++
++def test_wrong_privacy_plan_blocks_execution_as_well_as_approval():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    approved["privacy_plan"]["fields"] = ["pseudonym"]
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(
++            approved, "execute", "alice", NOW, lambda approved_request: {"ok": True}
++        )
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_tmp_scratch.py b/tests/test_tmp_scratch.py
+--- a/tests/test_tmp_scratch.py	1970-01-01 01:00:00
++++ b/tests/test_tmp_scratch.py	2026-12-12 01:03:11
+@@ -0,0 +1 @@
++"""Intentionally empty placeholder; its checks live in test_governance.py."""

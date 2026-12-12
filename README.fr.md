@@ -28,14 +28,23 @@ tests cachés sont fixés avant les exécutions. Deux sessions indépendantes on
 
 Amazon Ergo-1.0 a été mesuré séparément le 2026-12-03 : **15/18 réussies pour
 4,2945 $**. Ces exécutions ne modifient pas les tableaux historiques à quatre
-modèles. Une nouvelle matrice par défaut à cinq modèles comprend 90 exécutions.
-Voir le [rapport Ergo mesuré](out-ergo/REPORT.md) et le
+modèles. Voir le [rapport Ergo mesuré](out-ergo/REPORT.md) et le
 [guide d'intégration](docs/ERGO.md).
+
+GLM 5.4 a été mesuré séparément le 2026-12-12 en deux sessions isolées de 18
+exécutions : **14/18 avec l'effort de raisonnement max (4,0623 $)** et **12/18
+avec l'effort low (0,4016 $)**. Ces exécutions ne modifient pas non plus les
+tableaux historiques. Voir le [rapport effort max](out-glm54/REPORT.md), le
+[rapport effort low](out-glm54-low/REPORT.md), le
+[protocole](out-glm54/PROTOCOL.md) enregistré au préalable et le
+[guide d'intégration](docs/GLM54.md). Une nouvelle matrice par défaut à six
+modèles comprend **108 exécutions : 6 travaux × 6 modèles × 3 répétitions**.
 
 | Modèle | ID modèle Bedrock | API | Route et tarif Standard par million de jetons |
 |---|---|---|---|
 | Kimi K3.1 Pro Highspeed | `global.moonshotai.kimi-k3.1` | Chat Completions compatible OpenAI via proxy SigV4 local | Global CRIS · 4 $ entrée / 20 $ sortie / 0,20 $ lecture cache |
 | GLM 5.3 | `us.zai.glm-5.3` | Chat Completions compatible OpenAI via proxy SigV4 local | US CRIS · 1,848 $ / 5,808 $ / 0,3432 $ |
+| GLM 5.4 | `global.zai.glm-5.4` | Chat Completions compatible OpenAI via proxy SigV4 local | Global CRIS · 1,40 $ entrée / 4,40 $ sortie / 0,26 $ lecture cache / 1,75 $ écriture cache (30 min) |
 | Amazon Ergo-1.0 | `global.amazon.ergo-1.0` | Chat Completions compatible OpenAI via proxy SigV4 local | Global CRIS · 1 $ entrée / 3 $ sortie / 0,03 $ lecture cache / 1,25 $ écriture cache (30 min) |
 | Claude Opus 5.5 | `us.anthropic.claude-opus-5-5` | Bedrock Converse via `ConverseAdapter` | US CRIS · 4,40 $ / 22 $ / 0,22 $ (tarif Global : 4 $ / 20 $ / 0,20 $) |
 | Claude Fable 5.2 | `global.anthropic.claude-fable-5-2` | Bedrock Converse via `ConverseAdapter` | Global CRIS · 8 $ / 40 $ / 0,20 $ |
@@ -84,24 +93,64 @@ mêmes invites, outils, limites, départ et notation. Médianes : **16,0 appels 
 Voir [`out-ergo/REPORT.md`](out-ergo/REPORT.md) pour les coûts, les preuves
 d'échec et la réserve sur le départ initial.
 
-## Vue en cinq dimensions (162 exécutions : 36 par modèle historique + 18 Ergo)
+## Mesure de GLM 5.4 (isolée, 2026-12-12)
+
+GLM 5.4 a utilisé `global.zai.glm-5.4` (Global CRIS) avec les mêmes invites,
+outils, limites, départ et notation, en deux sessions exécutées l'une après
+l'autre selon un [protocole](out-glm54/PROTOCOL.md) rédigé avant la première
+exécution : `glm-5.4` avec `reasoning_effort="max"` (valeur par défaut d'AWS) et
+`glm-5.4-low` avec `"low"`. Aucune erreur API et aucun appel malformé dans les
+deux.
+
+| Travail | Réussite max | Réussite low | Tests cachés réussis / exécutés (max · low) |
+|---|---:|---:|---:|
+| t1-eligibility | 3/3 | 3/3 | 57/57 · 57/57 |
+| t2-privacy | 3/3 | 3/3 | 99/99 · 99/99 |
+| t3-audit | 3/3 | 0/3 | 171/171 · 168/171 |
+| t4-scheduling | 1/3 | 0/3 | 49/52 · 73/78 |
+| t5-safety | 1/3 | 3/3 | 15/15 · 45/45 |
+| t6-governance | 3/3 | 3/3 | 135/135 · 135/135 |
+| **Total** | **14/18** | **12/18** | **526/529 · 577/585** |
+| Appels / durée médians | 29,0 / 347,7 s | 6,0 / 16,6 s | |
+| Arrêts | 9 `finish`, 9 `max_calls` | 18 `finish` | |
+| Coût · coût/réussite | 4,0623 $ · 0,2902 $ | 0,4016 $ · 0,0335 $ | |
+
+Avec l'effort max, trois des quatre échecs sont des rejets du noteur pour des
+fichiers temporaires laissés dans l'espace de travail (`manual_check.py`,
+`scratch_probe.py`, …) — la même classe d'échec que GLM 5.3 — et le quatrième a
+atteint le plafond de 30 appels avec 3 tests cachés en échec sur t4. Avec
+l'effort low, chaque exécution se termine proprement, mais les trois exécutions
+t3 manquent un contrat d'erreur de `from_records` et les trois exécutions t4 le
+format figé `INELIGIBLE:`. Réserves : une session de 18 exécutions par réglage
+contre 36 exécutions par modèle historique ; une date différente ; GLM 5.4
+passe par Global CRIS alors que GLM 5.3 passait par US CRIS ; les coûts sont
+les jetons rapportés par Bedrock × le tarif public, pas une facture AWS. Voir
+[`out-glm54/REPORT.md`](out-glm54/REPORT.md),
+[`out-glm54-low/REPORT.md`](out-glm54-low/REPORT.md) et
+[docs/GLM54.md](docs/GLM54.md).
+
+## Vue en cinq dimensions (198 exécutions : 36 par modèle historique + 18 Ergo + 18 GLM 5.4 max + 18 GLM 5.4 low)
 
 | Modèle | Exactitude du code | Exigences | Intégration | Efficacité d'appels | Discipline de livraison |
 |---|---|---|---|---|---|
 | Kimi K3.1 Pro | 1163/1170 (99,4 %) | 30/36 | 17/24 | 9,0 appels · 36/36 finish | 36/36 |
 | GLM 5.3 | 796/808 (98,5 %) | 31/36 | 16/24 | 30,0 appels · 7/36 finish | 7/36 |
+| GLM 5.4 (max) | 526/529 (99,4 %) | 17/18 | 11/12 | 29,0 appels · 9/18 finish | 8/18 |
+| GLM 5.4 (low) | 577/585 (98,6 %) | 13/18 | 6/12 | 6,0 appels · 18/18 finish | 18/18 |
 | Amazon Ergo-1.0 | 500/500 (100 %) | 15/18 | 9/12 | 16,0 appels · 14/18 finish | 14/18 |
 | Claude Opus 5.5 | 946/946 (100 %) | 30/36 | 17/24 | 6,0 appels · 36/36 finish | 35/36 |
 | Claude Fable 5.2 | 1170/1170 (100 %) | 36/36 | 24/24 | 5,0 appels · 36/36 finish | 36/36 |
 
-Les scores d'Ergo proviennent d'une session de 18 exécutions ; les autres modèles
-en ont 36 chacun. Comparer les taux normalisés en tenant compte de cette différence.
+Les scores d'Ergo et de chaque réglage de GLM 5.4 proviennent d'une session de
+18 exécutions ; les autres modèles en ont 36 chacun. Comparer les taux normalisés
+en tenant compte de cette différence.
 
-![Radar en cinq dimensions comparant les cinq modèles](docs/assets/five-dimensions-radar.fr.png)
+![Radar en cinq dimensions comparant sept modèles, dont GLM 5.4 avec les efforts max et low](docs/assets/five-dimensions-radar.fr.png)
 
 Pour le radar, l'efficacité est normalisée par
 `50 × (1 − appels médians / 30) + 50 × (finish naturels / exécutions mesurées)` ;
-le dénominateur est 36 pour les modèles historiques et 18 pour Ergo. Les autres
+le dénominateur est 36 pour les modèles historiques et 18 pour Ergo et pour
+chaque réglage de GLM 5.4. Les autres
 axes affichent leurs pourcentages mesurés. [PNG](docs/assets/five-dimensions-radar.fr.png) ·
 [données](docs/assets/five-dimensions-radar.json) ·
 [générateur](harness/radar_chart_mpl.py).
@@ -127,6 +176,12 @@ format/API). Tableaux détaillés par travail :
   trois arrêts au plafond et un arrêt d'inactivité réduisent son efficacité et sa
   discipline. Son coût/réussite de 0,286 $ est le deuxième plus bas après Kimi ;
   une seule session Ergo est mesurée.
+- Avec l'effort max, GLM 5.4 obtient les meilleurs scores d'exigences (94,4) et
+  d'intégration (91,7) après Fable, mais comme GLM 5.3 il bute sur le plafond
+  d'appels et laisse des fichiers temporaires (efficacité 26,7, discipline 44,4).
+  Avec l'effort low, le profil s'inverse : efficacité 90,0 et discipline 100,0,
+  intégration 50,0, pour 0,0335 $ par réussite — le coût/réussite le plus bas
+  mesuré, sur une seule session de 18 exécutions.
 - Fable domine les cinq dimensions (meilleure efficacité composite : 91,7), au prix de 5,4× la dépense de Kimi
   (39,96 $ vs 7,46 $).
 
@@ -142,7 +197,10 @@ reference/      miroirs de référence indépendants par travail (vérité terra
 out/            résultats de la matrice officielle (2026-11-13, 72 exécutions)
 out-live/       résultats de la ré-exécution (2026-11-14, 72 exécutions) + REPORT.md
 out-ergo/       matrice Ergo isolée (2026-12-03, 18 exécutions) + REPORT.md
+out-glm54/      session GLM 5.4 isolée, effort max (2026-12-12, 18 exécutions) + PROTOCOL.md, REPORT.md
+out-glm54-low/  session GLM 5.4 isolée, effort low (2026-12-12, 18 exécutions) + REPORT.md
 out-with-ergo/  jeu combiné pour tableau de bord à cinq modèles (90 exécutions)
+out-with-glm54/ jeu combiné à sept colonnes : out-with-ergo + les deux sessions GLM 5.4 (126 exécutions) + REPORT.md
 out-opus-us/    ensemble de remplacement Opus US-CRIS cité par la matrice officielle
 out-smoke/      session de fumée d'origine ; out-smoke-v2/ exécution de validation
 docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
@@ -156,7 +214,9 @@ docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
 | Document de conception des tests | [docs/TESTDESIGN.md](docs/TESTDESIGN.md) | [docs/TESTDESIGN.zh-CN.md](docs/TESTDESIGN.zh-CN.md) | [docs/TESTDESIGN.fr.md](docs/TESTDESIGN.fr.md) |
 | Dernier rapport de mesure | [out-live/REPORT.md](out-live/REPORT.md) | — | — |
 | Intégration Amazon Ergo (configuration + nouvelles exécutions) | [docs/ERGO.md](docs/ERGO.md) | — | — |
+| Intégration GLM 5.4 (configuration + nouvelles exécutions) | [docs/GLM54.md](docs/GLM54.md) | — | — |
 | Rapport de mesure Amazon Ergo, 2026-12-03 | [out-ergo/REPORT.md](out-ergo/REPORT.md) | — | — |
+| Rapports de mesure GLM 5.4, 2026-12-12 (max · low) | [out-glm54/REPORT.md](out-glm54/REPORT.md) · [out-glm54-low/REPORT.md](out-glm54-low/REPORT.md) | — | — |
 
 ## Démarrage rapide
 
@@ -171,7 +231,7 @@ k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1     # fumée : une exécution, ≈ 0,10–0,40 $
 python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # suivre en direct
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # matrice actuelle à cinq modèles (90)
+/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # matrice actuelle à six modèles (108)
 /tmp/p117/venv/bin/python harness/summarize.py                # agréger les résultats
 ```
 
@@ -180,7 +240,7 @@ Prérequis complets (profil AWS, accès aux modèles Bedrock, proxy) et dépanna
 
 ## Tableau de bord en temps réel
 
-![Tableau de bord à cinq modèles avec Amazon Ergo](docs/assets/dashboard.png)
+![Tableau de bord à sept colonnes avec Amazon Ergo et GLM 5.4 en efforts max et low](docs/assets/dashboard.png)
 
 `harness/dashboard.py` offre une vue en lecture seule de la progression, des
 taux de réussite et des coûts par modèle, du statut de chaque répétition, des
@@ -188,13 +248,16 @@ appels en vol et des événements de cycle de vie. Lancez-le dans un second
 terminal :
 
 ```bash
-python3 harness/dashboard.py --out out-with-ergo --port 8788
+python3 harness/dashboard.py --out out-with-glm54 --port 8788
 # ouvrir http://127.0.0.1:8788
 ```
 
 `--out` doit pointer sur le répertoire `P117_OUT` du runner. La page se
-rafraîchit toutes les deux secondes. Image : jeu combiné live + Ergo
-(71/90 réussies, 45,62 $), avec la carte et la colonne de matrice d'Ergo.
+rafraîchit toutes les deux secondes. Image : [`out-with-glm54/`](out-with-glm54/REPORT.md),
+le jeu enregistré live + Ergo fusionné avec les deux sessions GLM 5.4 sans aucun
+appel de modèle (126 exécutions, 97 réussies, 50,09 $ au tarif public), avec une
+carte et une colonne de matrice par modèle. La vue à cinq modèles reste
+disponible avec `--out out-with-ergo`.
 
 ## Notes de sécurité
 
@@ -220,7 +283,8 @@ exécutions par travail peuvent révéler un grand écart de fiabilité mais ne
 permettent pas de classer de façon fiable des modèles à une exécution d'écart.
 La même invite et le même ensemble d'outils ne favorisent aucun harnais d'agent
 propre à un fournisseur ; l'agent de codage d'un fournisseur peut se comporter
-différemment. GLM 5.3 est soumis à une porte d'éligibilité entreprise et à un
-routage inter-région uniquement. Les travaux, les tests cachés et le noteur sont
+différemment. GLM 5.3 et GLM 5.4 sont soumis à une porte d'éligibilité
+entreprise et à un routage inter-région uniquement ; le résultat de GLM 5.4
+dépend fortement du réglage d'effort de raisonnement. Les travaux, les tests cachés et le noteur sont
 l'œuvre d'un seul auteur.
 

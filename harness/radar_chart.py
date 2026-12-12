@@ -1,7 +1,8 @@
 """Generate the five-dimension radar chart from measured matrices.
 
     python3 harness/radar_chart.py
-    python3 harness/radar_chart.py --extra out-ergo/results.jsonl
+    python3 harness/radar_chart.py --extra out-ergo/results.jsonl \
+      --extra out-glm54/results.jsonl --extra out-glm54-low/results.jsonl
 
 Stdlib-only. Reads out/results.jsonl and out-live/results.jsonl, plus any
 --extra inputs, then writes
@@ -36,6 +37,8 @@ DEMO = Path(__file__).resolve().parent.parent
 MODELS = [
     ("kimi-k3.1-pro", "Kimi K3.1 Pro", "#2ea043"),
     ("glm-5.3", "GLM 5.3", "#f85149"),
+    ("glm-5.4", "GLM 5.4 (max)", "#1cc7b8"),
+    ("glm-5.4-low", "GLM 5.4 (low)", "#7ad9cf"),
     ("amazon-ergo", "Amazon Ergo-1.0", "#8250df"),
     ("claude-opus-5.5", "Claude Opus 5.5", "#388bfd"),
     ("claude-fable-5-2", "Claude Fable 5.2", "#d29922"),
@@ -294,10 +297,10 @@ def render_svg(summary: dict[str, dict], language: str = "en",
         f'<text x="770" y="140" font-size="15" font-weight="700">{esc(t["scores_title"])}</text>',
         f'<text x="770" y="162" class="muted small">{esc(t["scores_axes"])}</text>',
     ]
-    y = 205
-    compact = len(summary) > 4
-    legend_step = 68 if compact else 82
-    divider = 545 if compact else 525
+    model_count = len(summary)
+    y = 205 if model_count <= 6 else 190
+    legend_step = 82 if model_count <= 4 else 68 if model_count == 5 else 55 if model_count == 6 else 56
+    divider = 525 if model_count <= 4 else 545 if model_count <= 6 else 585
     for key, _, _ in MODELS:
         if key not in summary:
             continue

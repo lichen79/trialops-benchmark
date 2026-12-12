@@ -1,0 +1,233 @@
+[
+ {
+  "call": 1,
+  "t": 0.79,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_4363a333529052c898ff829cb4be5f57",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/governance.py\"}"
+   },
+   {
+    "id": "call_dfc49441476e573bb401d9185b776804",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/privacy.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 1121,
+   "output": 30,
+   "reasoning": 0,
+   "cache_read": 1119,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,",
+   "\"\"\"Purpose-scoped, pseudonymized exports of fictional subject records.\"\"\"\n\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime\nfrom typing import Any\nimport hashlib\nimport hmac\nimport json\nimport re\n\n\n_ID_PATTERN = re.compile(r\"[A-Za-z0-9_-]+\\Z\")\n\n\ndef _field(record: Mapping[str, Any], name: str) -> Any:\n    try:\n        return record[name]\n    except (KeyError, TypeError):\n        raise ValueError(f\"missing required field {name}\") from None\n\n\ndef _date(value: Any, field: str) -> date:\n    if not isinstance(value, str):\n        raise ValueError(f\"{field} must be an ISO date\")\n    try:\n        return date.fromisoformat(value)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(f\"{field} must be an ISO date\") from None\n\n\ndef _text(value: Any, field: str, *, nonempty: bool = False) -> str:\n    if not isinstance(value, str) or (nonempty and not value):\n        qualifier = \"a non-empty\" if nonempty else \"a\"\n        raise ValueError(f\"{field} must be {qualifier} string\")\n    return value\n\n\ndef export_subjects(\n    subjects: Iterable[Mapping[str, Any]], *, purpose: str, secret: str, on: date\n) -> dict[str, Any]:\n    \"\"\"Export only active, unpurged records without direct identifiers.\"\"\"\n\n    purpose = _text(purpose, \"purpose\", nonempty=True)\n    secret = _text(secret, \"secret\", nonempty=True)\n    if not isinstance(on, date) or isinstance(on, datetime):\n        raise ValueError(\"on must be a date\")\n    if isinstance(subjects, (str, bytes, Mapping)) or not isinstance(\n        subjects, Iterable\n    ):\n        raise ValueError(\"subjects must be an iterable of records\")\n\n    try:\n        secret_bytes = secret.encode(\"utf-8\")\n        purpose.encode(\"utf-8\")\n    except UnicodeError:\n        raise ValueError(\"purpose and secret must contain valid Unicode\") from None\n\n    rows: list[dict[str, Any]] = []\n    seen_ids: set[str] = set()\n\n    for subject in subjects:\n        if not isinstance(subject, Mapping):\n            raise ValueError(\"each subject must be a mapping\")\n\n        subject_id = _text(_field(subject, \"id\"), \"id\", nonempty=True)\n        if _ID_PATTERN.fullmatch(subject_id) is None:\n            raise ValueError(\"id must match [A-Za-z0-9_-]+\")\n        if subject_id in seen_ids:\n            raise ValueError(\"DUPLICATE_SUBJECT_ID\")\n        seen_ids.add(subject_id)\n\n        _text(_field(subject, \"name\"), \"name\")\n        birth_date = _date(_field(subject, \"birth_date\"), \"birth_date\")\n        _text(_field(subject, \"email\"), \"email\")\n        country = _text(_field(subject, \"country\"), \"country\")\n\n        visits_value = _field(subject, \"visits\")\n        if not isinstance(visits_value, list):\n            raise ValueError(\"visits must be a list\")\n        visits = sorted(\n            (_date(value, \"visits\") for value in visits_value),\n            key=lambda value: value,\n        )\n\n        consents_value = _field(subject, \"consents\")\n        if not isinstance(consents_value, list):\n            raise ValueError"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 1.73,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_73667d22be48599683960f4209575f50",
+    "name": "run_tests",
+    "arguments": "{}"
+   },
+   {
+    "id": "call_09ec43c3be7a59f489ca9819aece86ce",
+    "name": "list_files",
+    "arguments": "{\"path\": \"tests\"}"
+   }
+  ],
+  "usage": {
+   "input": 3611,
+   "output": 43,
+   "reasoning": 28,
+   "cache_read": 3609,
+   "cache_write": 0
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n47 passed in 0.04s\n",
+   "tests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 2.85,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f2a20f45124c556caad934be70106f3e",
+    "name": "read_file",
+    "arguments": "{\"path\": \"tests/test_privacy.py\"}"
+   },
+   {
+    "id": "call_be3ba16ef1735f2f9371b952ecb679aa",
+    "name": "read_file",
+    "arguments": "{\"path\": \"tests/test_governance.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 3697,
+   "output": 30,
+   "reasoning": 0,
+   "cache_read": 3609,
+   "cache_write": 86
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "from copy import deepcopy\nfrom datetime import date\nimport hashlib\nimport hmac\nimport json\n\nimport pytest\n\nfrom trialops.privacy import export_subjects\n\n\nON = date(2024, 6, 15)\n\n\ndef make_subject(subject_id=\"subject-one\", **changes):\n    record = {\n        \"id\": subject_id,\n        \"name\": \"Fictional Person\",\n        \"birth_date\": \"1990-04-03\",\n        \"email\": \"person@example.test\",\n        \"country\": \"NZ\",\n        \"visits\": [\"2024-05-01\", \"2024-01-02\"],\n        \"consents\": [{\"purpose\": \"research\", \"signed_on\": \"2024-06-15\"}],\n        \"purge_after\": \"2024-06-15\",\n    }\n    record.update(changes)\n    return record\n\n\ndef pseudonym(subject_id, *, purpose=\"research\", secret=\"test-secret\"):\n    message = f\"{purpose}:{subject_id}\".encode(\"utf-8\")\n    return hmac.new(secret.encode(\"utf-8\"), message, hashlib.sha256).hexdigest()[:16]\n\n\ndef canonical(value):\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef test_active_boundaries_sorting_schema_and_canonical_manifest():\n    subjects = [make_subject(\"subject-b\"), make_subject(\"subject-a\")]\n    original = deepcopy(subjects)\n\n    result = export_subjects(subjects, purpose=\"research\", secret=\"test-secret\", on=ON)\n\n    expected_rows = [\n        {\n            \"pseudonym\": pseudonym(\"subject-a\"),\n            \"country\": \"NZ\",\n            \"birth_year\": 1990,\n            \"visits\": [\"2024-01-02\", \"2024-05-01\"],\n        },\n        {\n            \"pseudonym\": pseudonym(\"subject-b\"),\n            \"country\": \"NZ\",\n            \"birth_year\": 1990,\n            \"visits\": [\"2024-01-02\", \"2024-05-01\"],\n        },\n    ]\n    expected_rows.sort(key=lambda row: row[\"pseudonym\"])\n    assert result[\"rows\"] == expected_rows\n    assert result[\"manifest\"] == {\n        \"algorithm\": \"sha256\",\n        \"count\": 2,\n        \"sha256\": hashlib.sha256(canonical(expected_rows).encode(\"utf-8\")).hexdigest(),\n    }\n    assert subjects == original\n\n\ndef test_withdrawal_on_on_is_inactive_but_later_withdrawal_is_active():\n    withdrawn = make_subject(\"withdrawn\")\n    withdrawn[\"consents\"][0][\"withdrawn_on\"] = \"2024-06-15\"\n    active = make_subject(\"active\")\n    active[\"consents\"][0][\"withdrawn_on\"] = \"2024-06-16\"\n    expired = make_subject(\"expired\", purge_after=\"2024-06-14\")\n\n    result = export_subjects(\n        [withdrawn, active, expired], purpose=\"research\", secret=\"test-secret\", on=ON\n    )\n\n    assert [row[\"pseudonym\"] for row in result[\"rows\"]] == [pseudonym(\"active\")]\n    assert result[\"manifest\"][\"count\"] == 1\n\n\ndef test_empty_input_has_canonical_empty_manifest():\n    assert export_subjects([], purpose=\"research\", secret=\"test-secret\", on=ON) == {\n        \"rows\": [],\n        \"manifest\": {\n            \"algorithm\": \"sha256\",\n            \"count\": 0,\n            \"sha256\": hashlib.sha256(b\"[]\").hexdigest(),\n        },\n    }\n\n\ndef test_duplicate_ids_and_bad_dates_have_identifier_free_errors():\n    duplicate = make_subject(\"duplicate\")\n    wit",
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\n\nimport pytest\n\nfrom trialops.governance import apply_reuse_action\n\n\nNOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)\n\n\ndef request(status=\"draft\", **changes):\n    purpose = changes.get(\"purpose\", \"synthetic methods research\")\n    value = {\n        \"id\": \"reuse-001\",\n        \"requester\": \"alice\",\n        \"reviewer\": \"bob\",\n        \"purpose\": purpose,\n        \"status\": status,\n        \"retention_until\": \"2025-06-30\",\n        \"privacy_plan\": {\n            \"algorithm\": \"hmac-sha256\",\n            \"domain\": purpose,\n            \"fields\": [\"pseudonym\", \"country\", \"birth_year\", \"visits\"],\n        },\n        \"metadata\": {\n            \"representative\": True,\n            \"complete\": True,\n            \"quality_score\": 0.95,\n        },\n        \"history\": [],\n    }\n    value.update(changes)\n    return value\n\n\ndef successful_executor(approved_request):\n    return {\"receipt\": \"synthetic-execution-001\"}\n\n\ndef test_full_workflow_normalizes_history_and_deep_copies():\n    original = request(history=[{\"action\": \"imported\", \"nested\": {\"value\": 1}}])\n    snapshot = deepcopy(original)\n    executor_calls = []\n\n    def executor(approved_request):\n        executor_calls.append(approved_request)\n        approved_request[\"metadata\"][\"quality_score\"] = 0\n        return {\"rows\": 3}\n\n    submitted = apply_reuse_action(original, \"submit\", \"alice\", NOW)\n    assert original == snapshot\n    assert submitted is not original\n    assert submitted[\"metadata\"] is not original[\"metadata\"]\n    assert submitted[\"history\"][0] is not original[\"history\"][0]\n    assert submitted[\"history\"][-1] == {\n        \"action\": \"submit\",\n        \"actor\": \"alice\",\n        \"at\": \"2025-01-01T12:00:00Z\",\n    }\n\n    approved = apply_reuse_action(submitted, \"approve\", \"bob\", NOW + timedelta(days=1))\n    assert approved[\"approval_expires_on\"] == \"2025-02-01\"\n    executed = apply_reuse_action(\n        approved, \"execute\", \"alice\", NOW + timedelta(days=2), executor\n    )\n    assert executed[\"status\"] == \"executed\"\n    assert executed[\"execution_result\"] == {\"rows\": 3}\n    assert len(executor_calls) == 1\n    assert executor_calls[0][\"status\"] == \"approved\"\n    assert approved[\"status\"] == \"approved\"\n    assert approved[\"metadata\"][\"quality_score\"] == 0.95\n    assert \"execution_result\" not in approved\n    assert [entry[\"action\"] for entry in executed[\"history\"][-3:]] == [\n        \"submit\",\n        \"approve\",\n        \"execute\",\n    ]\n    assert [entry[\"at\"] for entry in executed[\"history\"][-3:]] == [\n        \"2025-01-01T12:00:00Z\",\n        \"2025-01-02T12:00:00Z\",\n        \"2025-01-03T12:00:00Z\",\n    ]\n\n\n@pytest.mark.parametrize(\n    (\"status\", \"action\", \"actor\"),\n    [\n        (\"draft\", \"submit\", \"bob\"),\n        (\"submitted\", \"approve\", \"alice\"),\n        (\"submitted\", \"reject\", \"alice\"),\n        (\"approved\", \"execute\", \"bob\"),\n    ],\n)\ndef test_invalid_roles_raise_permission_error(status, action, actor):\n    candidate = request(status,"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 9.31,
+  "content": "`export_subjects` is already fully implemented. I'll add `execute_reuse_export` and tests.",
+  "tool_calls": [
+   {
+    "id": "call_831a53bfc71856c1b5dd422ca58880c6",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/privacy.py\", \"old_string\": \"    return {\\n        \\\"rows\\\": rows,\\n        \\\"manifest\\\": {\\n            \\\"algorithm\\\": \\\"sha256\\\",\\n            \\\"count\\\": len(rows),\\n            \\\"sha256\\\": hashlib.sha256(canonical_rows).hexdigest(),\\n        },\\n    }\\n\", \"new_string\": \"    return {\\n        \\\"rows\\\": rows,\\n        \\\"manifest\\\": {\\n            \\\"algorithm\\\": \\\"sha256\\\",\\n            \\\"count\\\": len(rows),\\n            \\\"sha256\\\": hashlib.sha256(canonical_rows).hexdigest(),\\n        },\\n    }\\n\\n\\ndef execute_reuse_export(\\n    request: dict[str, Any],\\n    subjects: Iterable[Mapping[str, Any]],\\n    *,\\n    actor: str,\\n    secret: str,\\n    now: datetime,\\n) -> dict[str, Any]:\\n    \\\"\\\"\\\"Execute an approved reuse request through the governance workflow.\\n\\n    The export is produced by ``export_subjects`` exactly once, using the\\n    approved snapshot's purpose, the supplied secret and the UTC date of\\n    ``now``. Governance checks run before subjects are consumed, and any\\n    export failure surfaces as ``EXECUTION_FAILED`` without altering the\\n    approved request.\\n    \\\"\\\"\\\"\\n\\n    # Imported lazily to keep the privacy module free of import-time cycles.\\n    from .governance import apply_reuse_action\\n\\n    if not isinstance(now, datetime):\\n        raise ValueError(\\\"INVALID_NOW\\\")\\n\\n    def executor(snapshot: Mapping[str, Any]) -> dict[str, Any]:\\n        purpose = snapshot.get(\\\"purpose\\\")\\n        if not isinstance(purpose, str) or not purpose.strip():\\n            raise ValueError(\\\"METADATA_REQUIRED\\\")\\n        return export_subjects(\\n            subjects, purpose=purpose, secret=secret, on=now.astimezone(timezone.utc).date()\\n        )\\n\\n    return apply_reuse_action(\\n        copy.deepcopy(request), \\\"execute\\\", actor, now, executor=executor\\n    )\\n\"}"
+   },
+   {
+    "id": "call_f5d00b2a5ac551519e930af8e77f15bc",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/privacy.py\", \"old_string\": \"from collections.abc import Iterable, Mapping\\nfrom datetime import date, datetime\", \"new_string\": \"import copy\\nfrom collections.abc import Iterable, Mapping\\nfrom datetime import date, datetime, timezone\"}"
+   }
+  ],
+  "usage": {
+   "input": 6596,
+   "output": 602,
+   "reasoning": 125,
+   "cache_read": 3695,
+   "cache_write": 2899
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/privacy.py",
+   "edited trialops/privacy.py"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 25.53,
+  "content": "Now tests.",
+  "tool_calls": [
+   {
+    "id": "call_8fa5caa0e3c85054ac5409e2449941ab",
+    "name": "write_file",
+    "arguments": "{\"path\": \"tests/test_reuse_export.py\", \"content\": \"from copy import deepcopy\\nfrom datetime import datetime, timedelta, timezone\\n\\nimport pytest\\n\\nfrom trialops.governance import apply_reuse_action\\nfrom trialops.privacy import execute_reuse_export, export_subjects\\n\\n\\nNOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)\\nSECRET = \\\"export-secret\\\"\\n\\n\\ndef approved_request(**changes):\\n    purpose = changes.get(\\\"purpose\\\", \\\"research\\\")\\n    value = {\\n        \\\"id\\\": \\\"reuse-001\\\",\\n        \\\"requester\\\": \\\"alice\\\",\\n        \\\"reviewer\\\": \\\"bob\\\",\\n        \\\"purpose\\\": purpose,\\n        \\\"status\\\": \\\"approved\\\",\\n        \\\"approval_expires_on\\\": \\\"2025-01-15\\\",\\n        \\\"retention_until\\\": \\\"2025-06-30\\\",\\n        \\\"privacy_plan\\\": {\\n            \\\"algorithm\\\": \\\"hmac-sha256\\\",\\n            \\\"domain\\\": purpose,\\n            \\\"fields\\\": [\\\"pseudonym\\\", \\\"country\\\", \\\"birth_year\\\", \\\"visits\\\"],\\n        },\\n        \\\"metadata\\\": {\\\"representative\\\": True, \\\"complete\\\": True, \\\"quality_score\\\": 0.95},\\n        \\\"history\\\": [],\\n    }\\n    value.update(changes)\\n    return value\\n\\n\\ndef make_subject(subject_id=\\\"subject-one\\\", **changes):\\n    record = {\\n        \\\"id\\\": subject_id,\\n        \\\"name\\\": \\\"Fictional Person\\\",\\n        \\\"birth_date\\\": \\\"1990-04-03\\\",\\n        \\\"email\\\": \\\"person@example.test\\\",\\n        \\\"country\\\": \\\"NZ\\\",\\n        \\\"visits\\\": [\\\"2024-05-01\\\", \\\"2024-01-02\\\"],\\n        \\\"consents\\\": [{\\\"purpose\\\": \\\"research\\\", \\\"signed_on\\\": \\\"2024-12-31\\\"}],\\n        \\\"purge_after\\\": \\\"2025-06-30\\\",\\n    }\\n    record.update(changes)\\n    return record\\n\\n\\ndef test_end_to_end_execution_uses_snapshot_purpose_and_utc_date():\\n    request = approved_request()\\n    subjects = [make_subject(\\\"subject-b\\\"), make_subject(\\\"subject-a\\\")]\\n    snapshot_request = deepcopy(request)\\n    snapshot_subjects = deepcopy(subjects)\\n\\n    executed = execute_reuse_export(request, subjects, actor=\\\"alice\\\", secret=SECRET, now=NOW)\\n\\n    assert executed is not request\\n    expected = export_subjects(subjects, purpose=\\\"research\\\", secret=SECRET, on=NOW.date())\\n    assert executed[\\\"execution_result\\\"] == expected\\n    assert executed[\\\"status\\\"] == \\\"executed\\\"\\n    assert executed[\\\"history\\\"][-1][\\\"action\\\"] == \\\"execute\\\"\\n    assert request == snapshot_request\\n    assert subjects == snapshot_subjects\\n\\n    # Purpose comes from the approved snapshot, not from the caller's request.\\n    other = approved_request(purpose=\\\"other-purpose\\\")\\n    other[\\\"privacy_plan\\\"][\\\"domain\\\"] = \\\"other-purpose\\\"\\n    assert execute_reuse_export(\\n        other, subjects, actor=\\\"alice\\\", secret=SECRET, now=NOW\\n    )[\\\"execution_result\\\"][\\\"manifest\\\"][\\\"count\\\"] == 0\\n\\n\\ndef test_execution_consumes_subjects_exactly_once_per_export_call(monkeypatch):\\n    import trialops.privacy as privacy\\n\\n    original = privacy.export_subjects\\n    calls = []\\n\\n    def spy(*args, **kwargs):\\n        calls.append(kwargs)\\n        return original(*args, **kwargs)\\n\\n    monkeypatch.setattr(privacy, \\\"export_subjects\\\", spy)\\n    execute_reuse_export(\\n        approved_request(), [make_subject()], actor=\\\"alice\\\", secret=SECRET, now=NOW\\n    )\\n    assert len(calls) == 1\\n\\n\\ndef test_governance_failures_reject_before_consuming_subjects():\\n    consumed = []\\n\\n    class Tracking:\\n        def __iter__(self):\\n            consumed.append(\\\"iterated\\\")\\n            return iter([make_subject()])\\n\\n    stale = approved_request(approval_expires_on=\\\"2024-12-31\\\")\\n    with pytest.raises(ValueError, match=\\\"APPROVAL_EXPIRED\\\"):\\n        execute_reuse_export(stale, Tracking(), actor=\\\"alice\\\", secret=SECRET, now=NOW)\\n    with pytest.raises(PermissionError, match=\\\"REQUESTER_REQUIRED\\\"):\\n        execute_reuse_export(\\n            approved_request(), Tracking(), actor=\\\"bob\\\", secret=SECRET, now=NOW\\n        )\\n    with pytest.raises(ValueError, match=\\\"INVALID_NOW\\\"):\\n        execute_reuse_export(\\n            approved_request(), Tracking(), actor=\\\"alice\\\", secret=SECRET,\\n            now=datetime(2025, 1, 1),\\n        )\\n    assert consumed == []\\n\\n\\ndef test_export_failure_becomes_execution_failed_and_rolls_back():\\n    request = approved_request()\\n    snapshot = deepcopy(request)\\n    subjects = [make_subject(\\\"dup\\\"), make_subject(\\\"dup\\\")]\\n\\n    with pytest.raises(ValueError, match=\\\"EXECUTION_FAILED\\\") as caught:\\n        execute_reuse_export(request, subjects, actor=\\\"alice\\\", secret=SECRET, now=NOW)\\n    assert request == snapshot\\n    assert request[\\\"status\\\"] == \\\"approved\\\"\\n    assert \\\"execution_result\\\" not in request\\n    assert request[\\\"history\\\"] == []\\n    assert \\\"DUPLICATE_SUBJECT_ID\\\" not in str(caught.value)\\n\\n\\ndef test_repeated_execution_raises_invalid_state_without_reconsuming_subjects():\\n    consumed = []\\n\\n    class Tracking:\\n        def __iter__(self):\\n            consumed.append(\\\"iterated\\\")\\n            return iter([make_subject()])\\n\\n    subjects = Tracking()\\n    executed = execute_reuse_export(\\n        approved_request(), subjects, actor=\\\"alice\\\", secret=SECRET, now=NOW\\n    )\\n    with pytest.raises(ValueError, match=\\\"INVALID_STATE\\\"):\\n        execute_reuse_export(executed, subjects, actor=\\\"alice\\\", secret=SECRET, now=NOW)\\n    assert consumed == [\\\"iterated\\\"]\\n\\n\\ndef test_secret_and_identifiers_never_leak():\\n    request = approved_request()\\n    subjects = [make_subject(\\\"sensitive-id\\\")]\\n    executed = execute_reuse_export(\\n        request, subjects, actor=\\\"alice\\\", secret=SECRET, now=NOW\\n    )\\n    serialized = repr(executed)\\n    for identifier in (\\\"sensitive-id\\\", \\\"Fictional Person\\\", \\\"person@example.test\\\", SECRET):\\n        assert identifier not in serialized\\n\\n    # Export errors must not leak either, even when chained.\\n    with pytest.raises(ValueError) as caught:\\n        execute_reuse_export(\\n            approved_request(),\\n            [make_subject(\\\"sensitive-id\\\", birth_date=\\\"person@example.test\\\")],\\n            actor=\\\"alice\\\",\\n            secret=SECRET,\\n            now=NOW,\\n        )\\n    assert \\\"EXECUTION_FAILED\\\" in str(caught.value)\\n    for identifier in (\\\"sensitive-id\\\", \\\"person@example.test\\\", SECRET):\\n        assert identifier not in str(caught.value)\\n        assert identifier not in \\\"\\\".join(map(repr, caught.value.__cause__.args)) if caught.value.__cause__ else True\\n\"}"
+   }
+  ],
+  "usage": {
+   "input": 7092,
+   "output": 1408,
+   "reasoning": 0,
+   "cache_read": 6594,
+   "cache_write": 496
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "wrote tests/test_reuse_export.py (5936 chars)"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 26.44,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_c4ed0751205b5f8b8f5b97ab6e310269",
+    "name": "run_tests",
+    "arguments": "{}"
+   }
+  ],
+  "usage": {
+   "input": 8519,
+   "output": 5,
+   "reasoning": 0,
+   "cache_read": 7090,
+   "cache_write": 1427
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.....................................................                    [100%]\n53 passed in 0.04s\n"
+  ]
+ },
+ {
+  "call": 7,
+  "t": 28.78,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_efc088fb278a581b8a2c3c0095b87088",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_reuse_export.py\", \"old_string\": \"    for identifier in (\\\"sensitive-id\\\", \\\"person@example.test\\\", SECRET):\\n        assert identifier not in str(caught.value)\\n        assert identifier not in \\\"\\\".join(map(repr, caught.value.__cause__.args)) if caught.value.__cause__ else True\\n\", \"new_string\": \"    for identifier in (\\\"sensitive-id\\\", \\\"person@example.test\\\", SECRET):\\n        assert identifier not in str(caught.value)\\n        assert identifier not in repr(caught.value.__cause__)\\n\"}"
+   }
+  ],
+  "usage": {
+   "input": 8551,
+   "output": 154,
+   "reasoning": 35,
+   "cache_read": 8517,
+   "cache_write": 32
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_reuse_export.py"
+  ]
+ },
+ {
+  "call": 8,
+  "t": 29.38,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_2d55bf594a965bfb8df6c8d77384ec0e",
+    "name": "run_tests",
+    "arguments": "{}"
+   }
+  ],
+  "usage": {
+   "input": 8682,
+   "output": 5,
+   "reasoning": 0,
+   "cache_read": 8549,
+   "cache_write": 131
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.....................................................                    [100%]\n53 passed in 0.04s\n"
+  ]
+ },
+ {
+  "call": 9,
+  "t": 32.2,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_ac2245915c83541da1c228d291ebbed3",
+    "name": "finish",
+    "arguments": "{\"summary\": \"`export_subjects` already met the spec (allowlist fields, HMAC pseudonyms, inclusive consent/retention boundaries, duplicate-ID rejection, canonical SHA-256 manifest, identifier-free errors, no input mutation). Added `execute_reuse_export` in `trialops/privacy.py`, which deep-copies the request and delegates exactly once to `apply_reuse_action(..., 'execute', executor=...)`; the executor calls `export_subjects` once with the approved snapshot's purpose, the secret and the UTC date of `now`. Governance failures (state, actor, approval, policy) are raised before the subjects iterable is consumed; export errors surface as `EXECUTION_FAILED` leaving the approved request unchanged; repeated execution raises `INVALID_STATE` without re-consuming. Added `tests/test_reuse_export.py` covering end-to-end execution, purpose-from-snapshot, single consumption, rollback, INVALID_STATE, and secret/identifier non-leakage. All 53 tests pass.\"}"
+   }
+  ],
+  "usage": {
+   "input": 8714,
+   "output": 207,
+   "reasoning": 0,
+   "cache_read": 8680,
+   "cache_write": 32
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "ok"
+  ]
+ }
+]

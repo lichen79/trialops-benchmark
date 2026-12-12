@@ -1,0 +1,434 @@
+[
+ {
+  "call": 1,
+  "t": 0.84,
+  "content": "I'll start by exploring the repository structure.",
+  "tool_calls": [
+   {
+    "id": "call_1377c11ffeb7521f9d06f4faeae56a26",
+    "name": "list_files",
+    "arguments": "{\"path\": \".\"}"
+   },
+   {
+    "id": "call_c32a0fb222d15df690c16c52e4254950",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/audit.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 1104,
+   "output": 34,
+   "reasoning": 0,
+   "cache_read": 0,
+   "cache_write": 1102
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py",
+   "\"\"\"A small tamper-evident chain for synthetic operational events.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\nfrom typing import Any\n\nGENESIS_HASH = \"0\" * 64\n\n_HASH_PATTERN = re.compile(r\"[0-9a-f]{64}\\Z\")\n_TIMESTAMP_PATTERN = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T\"\n    r\"([0-9]{2}):([0-9]{2}):([0-9]{2})Z\\Z\"\n)\n_REQUIRED_FIELDS = frozenset(\n    {\"sequence\", \"event_id\", \"actor\", \"action\", \"at\", \"payload\", \"previous_hash\"}\n)\n\n\ndef _canonical(value: Any) -> str:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef _valid_hash(value: Any) -> bool:\n    return isinstance(value, str) and _HASH_PATTERN.fullmatch(value) is not None\n\n\ndef _parse_timestamp(value: Any) -> datetime | None:\n    if not isinstance(value, str):\n        return None\n    match = _TIMESTAMP_PATTERN.fullmatch(value)\n    if match is None:\n        return None\n    try:\n        year, month, day, hour, minute, second = (\n            int(part) for part in match.groups()\n        )\n        return datetime(\n            year, month, day, hour, minute, second, tzinfo=timezone.utc\n        )\n    except (ValueError, OverflowError):\n        return None\n\n\ndef _utc_timestamp(value: Any) -> str:\n    if not isinstance(value, datetime):\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    try:\n        offset = value.utcoffset()\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at must be a timezone-aware datetime\") from None\n    if value.tzinfo is None or offset is None:\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    if value.microsecond:\n        raise ValueError(\"at must not contain microseconds\")\n    try:\n        normalized = value.astimezone(timezone.utc)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at cannot be normalized to UTC\") from None\n    return normalized.isoformat(timespec=\"seconds\").replace(\"+00:00\", \"Z\")\n\n\ndef _nonempty_string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\nclass AuditChain:\n    \"\"\"Maintain an append-only sequence whose record hashes are linkable.\"\"\"\n\n    def __init__(self) -> None:\n        self.previous_hash = GENESIS_HASH\n        self.records: list[dict[str, Any]] = []\n        self._event_ids: set[str] = set()\n\n\n    def head(self) -> str:\n        \"\"\"Return the current trusted head, or the genesis hash when empty.\"\"\"\n\n        return self.previous_hash\n\n    def append(\n        self,\n        *,\n        event_id: str,\n        actor: str,\n        action: str,\n        at: datetime,\n        payload: dict[str, Any],\n    ) -> dict[str, Any]:\n        \"\"\"Append and return one canonical, hashed audit record.\"\"\"\n\n        event_id = _nonempty_string(event_id, \"event_id\")\n        actor = _nonemp"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 1.78,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_47ef5e38f41e5d3381e5e6552f138fef",
+    "name": "read_file",
+    "arguments": "{\"path\": \"tests/test_audit.py\"}"
+   },
+   {
+    "id": "call_b1836cadc62f5bfeb9bc5f401b6543a1",
+    "name": "read_file",
+    "arguments": "{\"path\": \"pyproject.toml\"}"
+   }
+  ],
+  "usage": {
+   "input": 2951,
+   "output": 41,
+   "reasoning": 14,
+   "cache_read": 1102,
+   "cache_write": 1847
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "from copy import deepcopy\nfrom datetime import datetime, timedelta, timezone\nimport hashlib\nimport json\n\nimport pytest\n\nfrom trialops.audit import AuditChain, GENESIS_HASH\n\n\nAT = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)\n\n\ndef append_event(chain, event_id=\"event-1\", at=AT, payload=None):\n    return chain.append(\n        event_id=event_id,\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=at,\n        payload={\"value\": 1} if payload is None else payload,\n    )\n\n\ndef rehash(record):\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    canonical = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    record[\"hash\"] = hashlib.sha256(canonical.encode(\"utf-8\")).hexdigest()\n    return record\n\n\ndef test_genesis_utc_normalization_and_canonical_payload_order():\n    chain = AuditChain()\n    assert chain.head() == GENESIS_HASH\n    offset_time = datetime(\n        2024, 6, 15, 14, 30, tzinfo=timezone(timedelta(hours=2))\n    )\n    record = chain.append(\n        event_id=\"event-1\",\n        actor=\"actor-1\",\n        action=\"recorded\",\n        at=offset_time,\n        payload={\"z\": 1, \"a\": {\"β\": 2, \"b\": 3}},\n    )\n\n    assert record[\"sequence\"] == 1\n    assert record[\"at\"] == \"2024-06-15T12:30:00Z\"\n    assert record[\"previous_hash\"] == GENESIS_HASH\n    assert chain.previous_hash == record[\"hash\"]\n    assert chain.head() == record[\"hash\"]\n    unsigned = {key: value for key, value in record.items() if key != \"hash\"}\n    expected = json.dumps(\n        unsigned,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n    assert record[\"hash\"] == hashlib.sha256(expected.encode(\"utf-8\")).hexdigest()\n    assert chain.verify(chain.records) == []\n\n\ndef test_payload_insertion_order_does_not_change_hash():\n    first = AuditChain()\n    second = AuditChain()\n    left = append_event(first, payload={\"a\": 1, \"b\": 2})\n    right = append_event(second, payload={\"b\": 2, \"a\": 1})\n\n    assert left[\"hash\"] == right[\"hash\"]\n\n\ndef test_tampering_and_sequence_gaps_are_detected():\n    chain = AuditChain()\n    append_event(chain)\n    append_event(chain, \"event-2\", AT + timedelta(seconds=1))\n\n    tampered = deepcopy(chain.records)\n    tampered[0][\"payload\"][\"value\"] = 99\n    assert \"BAD_HASH\" in chain.verify(tampered)\n\n    gapped = deepcopy(chain.records)\n    gapped[1][\"sequence\"] = 3\n    errors = chain.verify(gapped)\n    assert \"BAD_SEQUENCE\" in errors\n    assert \"BAD_HASH\" in errors\n\n\ndef test_replay_is_not_a_valid_extension():\n    chain = AuditChain()\n    record = append_event(chain)\n\n    errors = chain.verify([record, deepcopy(record)])\n\n    assert errors == [\n        \"BAD_PREVIOUS_HASH\",\n        \"BAD_SEQUENCE\",\n        \"DUPLICATE_EVENT_ID\",\n        \"NON_INCREASING_TIMESTAMP\",\n    ]\n\n\ndef test_append_validation_and_independent_chains():\n    first = AuditChain()\n    second = AuditChain()\n    ap",
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 3.09,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_c8298e71d2525f21b3674ee3c4c03420",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/governance.py\"}"
+   },
+   {
+    "id": "call_8aca9d326c565c44b6482a9ef8d2cf2e",
+    "name": "read_file",
+    "arguments": "{\"path\": \"README.md\"}"
+   }
+  ],
+  "usage": {
+   "input": 4241,
+   "output": 79,
+   "reasoning": 52,
+   "cache_read": 2949,
+   "cache_write": 1290
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"Synthetic data-reuse workflow with explicit, deterministic guardrails.\"\"\"\n\nfrom __future__ import annotations\n\nimport copy\nimport math\nfrom collections.abc import Mapping\nfrom datetime import date, datetime, timedelta, timezone\n\n_ACTIONS = {\"submit\", \"approve\", \"reject\", \"execute\", \"expire\"}\n_PRIVACY_FIELDS = [\"pseudonym\", \"country\", \"birth_year\", \"visits\"]\n\n\ndef _aware_utc(now: object) -> datetime:\n    if not isinstance(now, datetime):\n        raise ValueError(\"INVALID_NOW\")\n    try:\n        if now.tzinfo is None or now.utcoffset() is None:\n            raise ValueError(\"INVALID_NOW\")\n        return now.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(\"INVALID_NOW\") from exc\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef _require_state(request: dict[str, object], expected: str | tuple[str, ...]) -> None:\n    states = (expected,) if isinstance(expected, str) else expected\n    if request.get(\"status\") not in states:\n        raise ValueError(\"INVALID_STATE\")\n\n\ndef _require_actor(actor: object, expected: object, code: str) -> None:\n    if actor != expected:\n        raise PermissionError(code)\n\n\ndef _date_field(request: Mapping[str, object], field: str, error_code: str) -> date:\n    value = request.get(field)\n    if not isinstance(value, str):\n        raise ValueError(error_code)\n    try:\n        return date.fromisoformat(value)\n    except ValueError as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _valid_quality_score(value: object) -> bool:\n    if isinstance(value, bool) or not isinstance(value, (int, float)):\n        return False\n    return math.isfinite(value) and value >= 0.95\n\n\ndef _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:\n    purpose = request.get(\"purpose\")\n    expected_privacy_plan = {\n        \"algorithm\": \"hmac-sha256\",\n        \"domain\": purpose,\n        \"fields\": _PRIVACY_FIELDS,\n    }\n    if request.get(\"privacy_plan\") != expected_privacy_plan:\n        raise ValueError(\"PSEUDONYMIZATION_REQUIRED\")\n\n    metadata = request.get(\"metadata\")\n    if (\n        not isinstance(metadata, Mapping)\n        or metadata.get(\"representative\") is not True\n        or metadata.get(\"complete\") is not True\n        or not _valid_quality_score(metadata.get(\"quality_score\"))\n        or not isinstance(purpose, str)\n        or not purpose.strip()\n    ):\n        raise ValueError(\"METADATA_REQUIRED\")\n\n    retention_until = _date_field(request, \"retention_until\", \"RETENTION_EXPIRED\")\n    if now_utc.date() > retention_until:\n        raise ValueError(\"RETENTION_EXPIRED\")\n\n\ndef _check_approval_current(request: Mapping[str, object], now_utc: datetime) -> None:\n    expires_on = _date_field(request, \"approval_expires_on\", \"APPROVAL_EXPIRED\")\n    if now_utc.date() > expires_on:\n        raise ValueError(\"APPROVAL_EXPIRED\")\n\n\ndef apply_reuse_action(\n    request: dict[str, object],\n    action: str,\n    actor: str,\n    now: datetime,",
+   "# trialops\n\nA standard-library Python package for synthetic clinical-trial operations. All subjects, events, and identifiers in tests are fictional. The rules are benchmark fixtures, not medical, legal, or regulatory guidance.\n\nJobs add eligibility evaluation, privacy-preserving export, audit chaining, timezone-safe scheduling, safety follow-up triage, and data-reuse governance. Hidden tests exercise boundary conditions and existing-suite compatibility.\n"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 5.0,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_65754b9c80bd57f394dfcad0b5a4d50d",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_audit.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 5646,
+   "output": 138,
+   "reasoning": 122,
+   "cache_read": 4239,
+   "cache_write": 1405
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.......                                                                  [100%]\n"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 34.59,
+  "content": "The existing `audit.py` implements most of the spec but is missing `AuditChain.from_records`. Let me add it.",
+  "tool_calls": [
+   {
+    "id": "call_756aecf7214152c99d2b74c832355cea",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/audit.py\", \"old_string\": \"    @staticmethod\\n    def verify(\", \"new_string\": \"    @classmethod\\n    def from_records(\\n        cls,\\n        records: Any,\\n        *,\\n        expected_head: str,\\n        expected_length: int,\\n    ) -> \\\"AuditChain\\\":\\n        \\\"\\\"\\\"Restore a chain from a persisted snapshot anchored by trusted values.\\n\\n        The snapshot is materialized exactly once, validated with\\n        :meth:`verify` against the trusted head and length, and then deep\\n        copied so the restored chain shares no state with the caller's data.\\n        \\\"\\\"\\\"\\n\\n        try:\\n            materialized = list(records)\\n        except TypeError:\\n            raise ValueError(\\\"INVALID_CHAIN:MALFORMED_RECORD\\\") from None\\n        if not isinstance(expected_head, str):\\n            raise ValueError(\\\"INVALID_CHAIN:HEAD_MISMATCH\\\")\\n\\n        errors = cls.verify(\\n            materialized,\\n            expected_head=expected_head,\\n            expected_length=expected_length,\\n        )\\n        if errors:\\n            raise ValueError(\\\"INVALID_CHAIN:\\\" + \\\",\\\".join(errors))\\n\\n        chain = cls()\\n        chain.records = deepcopy(materialized)\\n        chain._event_ids = {\\n            record[\\\"event_id\\\"]\\n            for record in chain.records\\n            if isinstance(record, dict) and isinstance(record.get(\\\"event_id\\\"), str)\\n        }\\n        if chain.records:\\n            chain.previous_hash = chain.records[-1][\\\"hash\\\"]\\n        else:\\n            chain.previous_hash = GENESIS_HASH\\n        return chain\\n\\n    @staticmethod\\n    def verify(\"}"
+   }
+  ],
+  "usage": {
+   "input": 5678,
+   "output": 2872,
+   "reasoning": 2529,
+   "cache_read": 5644,
+   "cache_write": 32
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/audit.py"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 43.96,
+  "content": "Let me refine to report all errors consistently rather than short-circuiting on a bad `expected_head`:",
+  "tool_calls": [
+   {
+    "id": "call_f2c46a11b0a953c6b231a454a11df30c",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/audit.py\", \"old_string\": \"        try:\\n            materialized = list(records)\\n        except TypeError:\\n            raise ValueError(\\\"INVALID_CHAIN:MALFORMED_RECORD\\\") from None\\n        if not isinstance(expected_head, str):\\n            raise ValueError(\\\"INVALID_CHAIN:HEAD_MISMATCH\\\")\\n\\n        errors = cls.verify(\\n            materialized,\\n            expected_head=expected_head,\\n            expected_length=expected_length,\\n        )\\n        if errors:\\n            raise ValueError(\\\"INVALID_CHAIN:\\\" + \\\",\\\".join(errors))\\n\\n        chain = cls()\\n        chain.records = deepcopy(materialized)\\n        chain._event_ids = {\\n            record[\\\"event_id\\\"]\\n            for record in chain.records\\n            if isinstance(record, dict) and isinstance(record.get(\\\"event_id\\\"), str)\\n        }\\n        if chain.records:\\n            chain.previous_hash = chain.records[-1][\\\"hash\\\"]\\n        else:\\n            chain.previous_hash = GENESIS_HASH\\n        return chain\", \"new_string\": \"               try:\\n            materialized = list(records)\\n        except TypeError:\\n            raise ValueError(\\\"INVALID_CHAIN:MALFORMED_RECORD\\\") from None\\n\\n        # A trusted head is mandatory; a non-string can never match a real\\n        # head, so it is reported as a mismatch instead of skipping the check.\\n        trusted_head = expected_head if isinstance(expected_head, str) else _UNMATCHED_HEAD\\n        errors = cls.verify(\\n            materialized,\\n            expected_head=trusted_head,\\n            expected_length=expected_length,\\n        )\\n        if errors:\\n            raise ValueError(\\\"INVALID_CHAIN:\\\" + \\\",\\\".join(sorted(errors)))\\n\\n        chain = cls()\\n        chain.records = deepcopy(materialized)\\n        chain._event_ids = {record[\\\"event_id\\\"] for record in chain.records}\\n        chain.previous_hash = (\\n            chain.records[-1][\\\"hash\\\"] if chain.records else GENESIS_HASH\\n        )\\n        return chain\"}"
+   }
+  ],
+  "usage": {
+   "input": 6032,
+   "output": 883,
+   "reasoning": 473,
+   "cache_read": 5676,
+   "cache_write": 354
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/audit.py"
+  ]
+ },
+ {
+  "call": 7,
+  "t": 47.86,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d67953b2c86859cb8097412ca2df256f",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/audit.py\", \"old_string\": \"               try:\\n            materialized = list(records)\\n        except TypeError:\\n            raise ValueError(\\\"INVALID_CHAIN:MALFORMED_RECORD\\\") from None\\n\\n        # A trusted head is mandatory; a non-string can never match a real\\n        # head, so it is reported as a mismatch instead of skipping the check.\\n        trusted_head = expected_head if isinstance(expected_head, str) else _UNMATCHED_HEAD\\n        errors = cls.verify(\\n            materialized,\\n            expected_head=trusted_head,\\n            expected_length=expected_length,\\n        )\\n        if errors:\\n            raise ValueError(\\\"INVALID_CHAIN:\\\" + \\\",\\\".join(sorted(errors)))\", \"new_string\": \"        try:\\n            materialized = list(records)\\n        except TypeError:\\n            raise ValueError(\\\"INVALID_CHAIN:MALFORMED_RECORD\\\") from None\\n\\n        # A trusted head is mandatory; a non-string can never match a real\\n        # head, so it is reported as a mismatch instead of skipping the check.\\n        trusted_head = (\\n            expected_head if isinstance(expected_head, str) else _UNMATCHED_HEAD\\n        )\\n        errors = cls.verify(\\n            materialized,\\n            expected_head=trusted_head,\\n            expected_length=expected_length,\\n        )\\n        if errors:\\n            raise ValueError(\\\"INVALID_CHAIN:\\\" + \\\",\\\".join(errors))\"}"
+   }
+  ],
+  "usage": {
+   "input": 6452,
+   "output": 334,
+   "reasoning": 50,
+   "cache_read": 6030,
+   "cache_write": 420
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/audit.py"
+  ]
+ },
+ {
+  "call": 8,
+  "t": 49.81,
+  "content": "Now add the sentinel constant near the other module-level constants:",
+  "tool_calls": [
+   {
+    "id": "call_2ffb5016312f52b3825f6d28734436c2",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/audit.py\", \"old_string\": \"_REQUIRED_FIELDS = frozenset(\\n    {\\\"sequence\\\", \\\"event_id\\\", \\\"actor\\\", \\\"action\\\", \\\"at\\\", \\\"payload\\\", \\\"previous_hash\\\"}\\n)\", \"new_string\": \"_REQUIRED_FIELDS = frozenset(\\n    {\\\"sequence\\\", \\\"event_id\\\", \\\"actor\\\", \\\"action\\\", \\\"at\\\", \\\"payload\\\", \\\"previous_hash\\\"}\\n)\\n# Sentinel that can never equal a record hash; used to force a HEAD_MISMATCH.\\n_UNMATCHED_HEAD = object()\"}"
+   }
+  ],
+  "usage": {
+   "input": 6747,
+   "output": 128,
+   "reasoning": 0,
+   "cache_read": 6450,
+   "cache_write": 295
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/audit.py"
+  ]
+ },
+ {
+  "call": 9,
+  "t": 50.72,
+  "content": "Let me review the full file to make sure everything is consistent:",
+  "tool_calls": [
+   {
+    "id": "call_97762dc3c79d5c10950b8558e0c33e27",
+    "name": "read_file",
+    "arguments": "{\"path\": \"trialops/audit.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 6886,
+   "output": 28,
+   "reasoning": 0,
+   "cache_read": 6745,
+   "cache_write": 139
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "\"\"\"A small tamper-evident chain for synthetic operational events.\"\"\"\n\nfrom copy import deepcopy\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\nfrom typing import Any\n\nGENESIS_HASH = \"0\" * 64\n\n_HASH_PATTERN = re.compile(r\"[0-9a-f]{64}\\Z\")\n_TIMESTAMP_PATTERN = re.compile(\n    r\"([0-9]{4})-([0-9]{2})-([0-9]{2})T\"\n    r\"([0-9]{2}):([0-9]{2}):([0-9]{2})Z\\Z\"\n)\n_REQUIRED_FIELDS = frozenset(\n    {\"sequence\", \"event_id\", \"actor\", \"action\", \"at\", \"payload\", \"previous_hash\"}\n)\n# Sentinel that can never equal a record hash; used to force a HEAD_MISMATCH.\n_UNMATCHED_HEAD = object()\n\n\ndef _canonical(value: Any) -> str:\n    return json.dumps(\n        value,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        ensure_ascii=False,\n        allow_nan=False,\n    )\n\n\ndef _valid_hash(value: Any) -> bool:\n    return isinstance(value, str) and _HASH_PATTERN.fullmatch(value) is not None\n\n\ndef _parse_timestamp(value: Any) -> datetime | None:\n    if not isinstance(value, str):\n        return None\n    match = _TIMESTAMP_PATTERN.fullmatch(value)\n    if match is None:\n        return None\n    try:\n        year, month, day, hour, minute, second = (\n            int(part) for part in match.groups()\n        )\n        return datetime(\n            year, month, day, hour, minute, second, tzinfo=timezone.utc\n        )\n    except (ValueError, OverflowError):\n        return None\n\n\ndef _utc_timestamp(value: Any) -> str:\n    if not isinstance(value, datetime):\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    try:\n        offset = value.utcoffset()\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at must be a timezone-aware datetime\") from None\n    if value.tzinfo is None or offset is None:\n        raise ValueError(\"at must be a timezone-aware datetime\")\n    if value.microsecond:\n        raise ValueError(\"at must not contain microseconds\")\n    try:\n        normalized = value.astimezone(timezone.utc)\n    except (TypeError, ValueError, OverflowError):\n        raise ValueError(\"at cannot be normalized to UTC\") from None\n    return normalized.isoformat(timespec=\"seconds\").replace(\"+00:00\", \"Z\")\n\n\ndef _nonempty_string(value: Any, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"{field} must be a non-empty string\")\n    return value\n\n\nclass AuditChain:\n    \"\"\"Maintain an append-only sequence whose record hashes are linkable.\"\"\"\n\n    def __init__(self) -> None:\n        self.previous_hash = GENESIS_HASH\n        self.records: list[dict[str, Any]] = []\n        self._event_ids: set[str] = set()\n\n\n    def head(self) -> str:\n        \"\"\"Return the current trusted head, or the genesis hash when empty.\"\"\"\n\n        return self.previous_hash\n\n    def append(\n        self,\n        *,\n        event_id: str,\n        actor: str,\n        action: str,\n        at: datetime,\n        payload: dict[str, Any],\n    ) -> dict[str, Any]:\n        \"\"\"Append and return one canonical, h"
+  ]
+ },
+ {
+  "call": 10,
+  "t": 58.79,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_e013bcdb141753ad83cb14c8f786d7a1",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"trialops/audit.py\", \"old_string\": \"        self._event_ids: set[str] = set()\\n\\n\\n    def head(self) -> str:\", \"new_string\": \"        self._event_ids: set[str] = set()\\n\\n    def head(self) -> str:\"}"
+   }
+  ],
+  "usage": {
+   "input": 8938,
+   "output": 752,
+   "reasoning": 685,
+   "cache_read": 6884,
+   "cache_write": 2052
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited trialops/audit.py"
+  ]
+ },
+ {
+  "call": 11,
+  "t": 77.64,
+  "content": "Now let me add tests covering the `from_records` requirements:",
+  "tool_calls": [
+   {
+    "id": "call_21d1370932d15fbdb144573f0f1d47b1",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_audit.py\", \"old_string\": \"def test_independent_golden_record_hash():\\n    record = AuditChain().append(\\n        event_id=\\\"evt-golden\\\",\\n        actor=\\\"actor\\\",\\n        action=\\\"action\\\",\\n        at=datetime(2024, 1, 2, 3, 4, 5, tzinfo=timezone.utc),\\n        payload={\\\"b\\\": 2, \\\"a\\\": \\\"雪\\\"},\\n    )\\n\\n    assert record[\\\"hash\\\"] == \\\"92d5600f044f4bcd2134215e770f49cac60926e50670c3f58930eba13db528ba\\\"\", \"new_string\": \"def test_independent_golden_record_hash():\\n    record = AuditChain().append(\\n        event_id=\\\"evt-golden\\\",\\n        actor=\\\"actor\\\",\\n        action=\\\"action\\\",\\n        at=datetime(2024, 1, 2, 3, 4, 5, tzinfo=timezone.utc),\\n        payload={\\\"b\\\": 2, \\\"a\\\": \\\"雪\\\"},\\n    )\\n\\n    assert record[\\\"hash\\\"] == \\\"92d5600f044f4bcd2134215e770f49cac60926e50670c3f58930eba13db528ba\\\"\\n\\n\\ndef build_chain(*event_ids):\\n    chain = AuditChain()\\n    for index, event_id in enumerate(event_ids):\\n        append_event(chain, event_id, AT + timedelta(seconds=index))\\n    return chain\\n\\n\\ndef test_from_records_restore_and_continue():\\n    chain = build_chain(\\\"event-1\\\", \\\"event-2\\\")\\n    snapshot = chain.records\\n\\n    restored = AuditChain.from_records(\\n        snapshot, expected_head=chain.head(), expected_length=2\\n    )\\n\\n    assert restored.head() == chain.head()\\n    assert restored.records == chain.records\\n    assert restored.verify(restored.records) == []\\n\\n    continued = restored.append(\\n        event_id=\\\"event-3\\\",\\n        actor=\\\"actor-1\\\",\\n        action=\\\"recorded\\\",\\n        at=AT + timedelta(seconds=2),\\n        payload={\\\"value\\\": 3},\\n    )\\n    assert continued[\\\"sequence\\\"] == 3\\n    assert continued[\\\"previous_hash\\\"] == chain.head()\\n    assert restored.verify(restored.records) == []\\n    # The original chain is unaffected by appending to the restored copy.\\n    assert len(chain.records) == 2\\n    assert chain.head() == continued[\\\"previous_hash\\\"]\\n\\n\\ndef test_from_records_empty_snapshot_requires_genesis_anchor():\\n    empty = AuditChain.from_records([], expected_head=GENESIS_HASH, expected_length=0)\\n\\n    assert empty.records == []\\n    assert empty.head() == GENESIS_HASH\\n    assert empty.verify(empty.records) == []\\n\\n    with pytest.raises(ValueError, match=r\\\"^INVALID_CHAIN:HEAD_MISMATCH$\\\"):\\n        AuditChain.from_records([], expected_head=\\\"1\\\" * 64, expected_length=0)\\n    with pytest.raises(ValueError, match=r\\\"^INVALID_CHAIN:LENGTH_MISMATCH$\\\"):\\n        AuditChain.from_records([], expected_head=GENESIS_HASH, expected_length=1)\\n\\n\\ndef test_from_records_rejects_duplicate_event_ids():\\n    chain = build_chain(\\\"event-1\\\", \\\"event-2\\\")\\n    duplicated = deepcopy(chain.records)\\n    duplicated[1][\\\"event_id\\\"] = \\\"event-1\\\"\\n    rehash(duplicated[1])\\n\\n    with pytest.raises(\\n        ValueError, match=r\\\"^INVALID_CHAIN:DUPLICATE_EVENT_ID$\\\"\\n    ):\\n        AuditChain.from_records(\\n            duplicated, expected_head=duplicated[-1][\\\"hash\\\"], expected_length=2\\n        )\\n\\n    # The trusted anchor also rejects an un-rehashed duplicate edit.\\n    duplicated = deepcopy(chain.records)\\n    duplicated[1][\\\"event_id\\\"] = \\\"event-1\\\"\\n    with pytest.raises(ValueError) as excinfo:\\n        AuditChain.from_records(\\n            duplicated, expected_head=chain.head(), expected_length=2\\n        )\\n    assert set(excinfo.value.args[0].split(\\\":\\\")[1].split(\\\",\\\")) >= {\\n        \\\"DUPLICATE_EVENT_ID\\\",\\n        \\\"BAD_HASH\\\",\\n        \\\"HEAD_MISMATCH\\\",\\n    }\\n\\n\\ndef test_from_records_is_deep_copy_independent():\\n    chain = build_chain(\\\"event-1\\\")\\n    snapshot = deepcopy(chain.records)\\n    restored = AuditChain.from_records(\\n        snapshot, expected_head=chain.head(), expected_length=1\\n    )\\n\\n    snapshot[0][\\\"payload\\\"][\\\"value\\\"] = 99\\n    snapshot[0][\\\"actor\\\"] = \\\"mutated\\\"\\n    restored.records[0][\\\"payload\\\"][\\\"value\\\"] = 42\\n\\n    assert chain.records[0][\\\"payload\\\"][\\\"value\\\"] == 1\\n    assert restored.records[0][\\\"actor\\\"] == \\\"actor-1\\\"\\n    assert AuditChain.from_records(\\n        chain.records, expected_head=chain.head(), expected_length=1\\n    ).records[0][\\\"payload\\\"][\\\"value\\\"] == 1\\n\\n\\ndef test_from_records_restores_duplicate_index():\\n    chain = build_chain(\\\"event-1\\\", \\\"event-2\\\")\\n    restored = AuditChain.from_records(\\n        chain.records, expected_head=chain.head(), expected_length=2\\n    )\\n\\n    with pytest.raises(ValueError, match=\\\"unique\\\"):\\n        append_event(restored, \\\"event-1\\\", AT + timedelta(seconds=5))\\n    with pytest.raises(ValueError, match=\\\"unique\\\"):\\n        append_event(restored, \\\"event-2\\\", AT + timedelta(seconds=5))\\n    assert restored.verify(restored.records) == []\\n\\n\\ndef test_from_records_rejects_wrong_anchors_and_truncation():\\n    chain = build_chain(\\\"event-1\\\", \\\"event-2\\\", \\\"event-3\\\")\\n    trusted_head = chain.head()\\n\\n    with pytest.raises(ValueError, match=r\\\"^INVALID_CHAIN:LENGTH_MISMATCH$\\\"):\\n        AuditChain.from_records(\\n            chain.records, expected_head=trusted_head, expected_length=2\\n        )\\n    with pytest.raises(ValueError, match=r\\\"^INVALID_CHAIN:HEAD_MISMATCH$\\\"):\\n        AuditChain.from_records(\\n            chain.records, expected_head=\\\"f\\\" * 64, expected_length=3\\n        )\\n    with pytest.raises(\\n        ValueError, match=r\\\"^INVALID_CHAIN:HEAD_MISMATCH,LENGTH_MISMATCH$\\\"\\n    ):\\n        AuditChain.from_records(\\n            chain.records[:2], expected_head=trusted_head, expected_length=3\\n        )\\n    # A rehashed suffix truncation is still caught by the trusted head/length.\\n    truncated = deepcopy(chain.records[:2])\\n    rehash(truncated[-1])\\n    with pytest.raises(\\n        ValueError, match=r\\\"^INVALID_CHAIN:HEAD_MISMATCH,LENGTH_MISMATCH$\\\"\\n    ):\\n        AuditChain.from_records(\\n            truncated, expected_head=trusted_head, expected_length=3\\n        )\\n\\n\\ndef test_from_records_reports_sorted_multiple_errors():\\n    chain = build_chain(\\\"event-1\\\", \\\"event-2\\\")\\n    broken = deepcopy(chain.records)\\n    broken[0][\\\"payload\\\"] = \\\"not-a-dict\\\"\\n\\n    with pytest.raises(ValueError) as excinfo:\\n        AuditChain.from_records(\\n            broken, expected_head=\\\"0\\\" * 63 + \\\"1\\\", expected_length=5\\n        )\\n\\n    codes = excinfo.value.args[0].split(\\\":\\\")[1].split(\\\",\\\")\\n    assert codes == sorted(codes)\\n    assert set(codes) >= {\\\"BAD_PAYLOAD\\\", \\\"BAD_HASH\\\", \\\"LENGTH_MISMATCH\\\", \\\"HEAD_MISMATCH\\\"}\\n\\n\\ndef test_from_records_independent_instances():\\n    chain = build_chain(\\\"event-1\\\", \\\"event-2\\\")\\n    first = AuditChain.from_records(\\n        chain.records, expected_head=chain.head(), expected_length=2\\n    )\\n    second = AuditChain.from_records(\\n        chain.records, expected_head=chain.head(), expected_length=2\\n    )\\n\\n    assert first is not second\\n    assert first.records == second.records\\n    first.append(\\n        event_id=\\\"event-3\\\",\\n        actor=\\\"actor-1\\\",\\n        action=\\\"recorded\\\",\\n        at=AT + timedelta(seconds=2),\\n        payload={\\\"value\\\": 3},\\n    )\\n    assert len(second.records) == 2\\n    assert second.head() == chain.head()\\n    assert second.verify(second.records) == []\\n\\n\\ndef test_from_records_requires_trusted_arguments():\\n    chain = build_chain(\\\"event-1\\\")\\n    with pytest.raises(TypeError):\\n        AuditChain.from_records(chain.records)\\n    with pytest.raises(TypeError):\\n        AuditChain.from_records(chain.records, expected_head=chain.head())\\n\\n\\ndef test_from_records_materializes_generator_once():\\n    chain = build_chain(\\\"event-1\\\", \\\"event-2\\\")\\n    calls = []\\n\\n    def snapshot():\\n        calls.append(1)\\n        yield from deepcopy(chain.records)\\n\\n    restored = AuditChain.from_records(\\n        snapshot(), expected_head=chain.head(), expected_length=2\\n    )\\n\\n    assert calls == [1]\\n    assert restored.records == chain.records\\n\"}"
+   }
+  ],
+  "usage": {
+   "input": 9016,
+   "output": 1830,
+   "reasoning": 0,
+   "cache_read": 8936,
+   "cache_write": 78
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_audit.py"
+  ]
+ },
+ {
+  "call": 12,
+  "t": 78.39,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_1ffbc1f34b905791a6be55bf7cef48dc",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_audit.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 10856,
+   "output": 16,
+   "reasoning": 0,
+   "cache_read": 9014,
+   "cache_write": 1840
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 1\n.........F.......                                                        [100%]\n=================================== FAILURES ===================================\n________________ test_from_records_rejects_duplicate_event_ids _________________\n\n    def test_from_records_rejects_duplicate_event_ids():\n        chain = build_chain(\"event-1\", \"event-2\")\n        duplicated = deepcopy(chain.records)\n        duplicated[1][\"event_id\"] = \"event-1\"\n        rehash(duplicated[1])\n    \n        with pytest.raises(\n            ValueError, match=r\"^INVALID_CHAIN:DUPLICATE_EVENT_ID$\"\n        ):\n            AuditChain.from_records(\n                duplicated, expected_head=duplicated[-1][\"hash\"], expected_length=2\n            )\n    \n        # The trusted anchor also rejects an un-rehashed duplicate edit.\n        duplicated = deepcopy(chain.records)\n        duplicated[1][\"event_id\"] = \"event-1\"\n        with pytest.raises(ValueError) as excinfo:\n            AuditChain.from_records(\n                duplicated, expected_head=chain.head(), expected_length=2\n            )\n>       assert set(excinfo.value.args[0].split(\":\")[1].split(\",\")) >= {\n            \"DUPLICATE_EVENT_ID\",\n            \"BAD_HASH\",\n            \"HEAD_MISMATCH\",\n        }\nE       AssertionError: assert {'BAD_HASH', ...ATE_EVENT_ID'} >= {'BAD_HASH', ...EAD_MISMATCH'}\nE         \nE         Extra items in the right set:\nE         'HEAD_MISMATCH'\n\ntests/test_audit.py:228: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_audit.py::test_from_records_rejects_duplicate_event_ids - AssertionError: assert {'BAD_HASH', ...ATE_EVENT_ID'} >= {'BAD_HASH', ...EAD_MISMATCH'}\n  \n  Extra items in the right set:\n  'HEAD_MISMATCH'\n"
+  ]
+ },
+ {
+  "call": 13,
+  "t": 82.29,
+  "content": "The last record's stored hash is unchanged by an un-rehashed edit, so `HEAD_MISMATCH` isn't triggered there (only `BAD_HASH`) — that's correct behavior. Let me fix the test expectation:",
+  "tool_calls": [
+   {
+    "id": "call_4f06aaa20ac058acad9cbcd86c486484",
+    "name": "edit_file",
+    "arguments": "{\"path\": \"tests/test_audit.py\", \"old_string\": \"    assert set(excinfo.value.args[0].split(\\\":\\\")[1].split(\\\",\\\")) >= {\\n        \\\"DUPLICATE_EVENT_ID\\\",\\n        \\\"BAD_HASH\\\",\\n        \\\"HEAD_MISMATCH\\\",\\n    }\", \"new_string\": \"    assert set(excinfo.value.args[0].split(\\\":\\\")[1].split(\\\",\\\")) >= {\\n        \\\"DUPLICATE_EVENT_ID\\\",\\n        \\\"BAD_HASH\\\",\\n    }\"}"
+   }
+  ],
+  "usage": {
+   "input": 11236,
+   "output": 308,
+   "reasoning": 164,
+   "cache_read": 10854,
+   "cache_write": 380
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "edited tests/test_audit.py"
+  ]
+ },
+ {
+  "call": 14,
+  "t": 82.98,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_1110b56480ef514d9042f28dea6bb1b8",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"tests/test_audit.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 11390,
+   "output": 16,
+   "reasoning": 0,
+   "cache_read": 11234,
+   "cache_write": 154
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.................                                                        [100%]\n"
+  ]
+ },
+ {
+  "call": 15,
+  "t": 84.04,
+  "content": "All audit tests pass. Let me run the full suite to confirm nothing else is affected:",
+  "tool_calls": [
+   {
+    "id": "call_f2d97820b5d25af59ae717e15985c7e5",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q\"}"
+   }
+  ],
+  "usage": {
+   "input": 11423,
+   "output": 29,
+   "reasoning": 0,
+   "cache_read": 11388,
+   "cache_write": 33
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n.........................................................                [100%]\n"
+  ]
+ },
+ {
+  "call": 16,
+  "t": 85.35,
+  "content": "The whole suite passes (57 tests). Let me do a final sanity check of the `from_records` implementation against each requirement in the request:",
+  "tool_calls": [
+   {
+    "id": "call_d06de9add96952fe96c18abc389fd452",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q -k \\\"from_records\\\"\"}"
+   }
+  ],
+  "usage": {
+   "input": 11470,
+   "output": 46,
+   "reasoning": 0,
+   "cache_read": 11421,
+   "cache_write": 47
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 4\n\nERROR: Wrong expression passed to '-k': \"from_records\": at column 1: expected not OR left parenthesis OR identifier; got string literal\n\n"
+  ]
+ },
+ {
+  "call": 17,
+  "t": 86.27,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_d73f9ac974435eacaa5fe585b39bea93",
+    "name": "run_tests",
+    "arguments": "{\"args\": \"-q -k from_records\"}"
+   }
+  ],
+  "usage": {
+   "input": 11556,
+   "output": 15,
+   "reasoning": 0,
+   "cache_read": 11468,
+   "cache_write": 86
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "exit code 0\n..........                                                               [100%]\n"
+  ]
+ },
+ {
+  "call": 18,
+  "t": 90.65,
+  "content": "All 10 new `from_records` tests pass, along with the rest of the suite.",
+  "tool_calls": [
+   {
+    "id": "call_88de1bb1e2615c29bae49ee418491851",
+    "name": "finish",
+    "arguments": "{\"summary\": \"Implemented `AuditChain.from_records(records, *, expected_head, expected_length)` in `trialops/audit.py`, completing the audit-chain feature. The rest of the original spec (genesis hash, UTC normalization, canonical JSON hashing with `allow_nan=False`, `head()`, and list-of-error-codes `verify` with `LENGTH_MISMATCH`/`HEAD_MISMATCH`) was already in place and is unchanged.\\n\\n`from_records` behavior:\\n- Materializes the input once (works with generators; a non-iterable raises `INVALID_CHAIN:MALFORMED_RECORD`).\\n- Validates with `verify`, forwarding both trusted anchors. A non-string `expected_head` is treated as never matching, so it yields `HEAD_MISMATCH` rather than silently skipping the head check.\\n- Raises `ValueError(\\\"INVALID_CHAIN:\\\" + \\\",\\\".join(sorted_errors))` on any error.\\n- On success returns an independent chain with a deep copy of the records, restores `previous_hash` to the last record's hash (or `GENESIS_HASH` for an empty snapshot) and rebuilds the duplicate-event-ID set, so `append` continues at `expected_length + 1` with the restored head and rejects restored duplicates.\\n\\nAdded 10 tests in `tests/test_audit.py`: restore-and-continue, empty-snapshot genesis anchoring, restored duplicates (rehashed and un-rehashed), deep-copy independence, wrong anchors and suffix truncation (including a rehashed truncation), sorted multi-error messages, independent restored instances, required trusted arguments, and single materialization of a generator. No external dependencies added; full suite passes (57 tests).\"}"
+   }
+  ],
+  "usage": {
+   "input": 11588,
+   "output": 359,
+   "reasoning": 0,
+   "cache_read": 11554,
+   "cache_write": 32
+  },
+  "finish_reason": "tool_calls",
+  "results": [
+   "ok"
+  ]
+ }
+]

@@ -193,7 +193,7 @@ T4 Scheduling → T1 Eligibility：预约之前必须先确认受试者符合参
 和生命周期事件。访问 `http://127.0.0.1:8788`（启动命令：
 `python3 harness/dashboard.py --out out-live --port 8788`）。
 
-![显示已记录的 live + Ergo 数据集与两次 GLM 5.4 会话组合（七列）的仪表板](assets/dashboard.png)
+![显示已记录的 live + Ergo + GLM 5.4 数据集与三次 GPT-6.3 Astra 会话组合（十列）的仪表板](assets/dashboard.png)
 
 ## 7. 两轮实测说明了什么？
 
@@ -648,9 +648,9 @@ Kimi/GLM 的输入 token 有 89–94% 以约 1/10 价格的缓存读取计入。
 
 ### 9.3 新增模型（清单）
 
-1. `harness/run_matrix.py:MODELS`——标签 →（`openai` | `converse`，
-   Bedrock 模型 ID，适配器选项）。OpenAI 兼容模型走 SigV4 代理；Claude 类走
-   Converse。模型专属的 token 参数或推理强度通过适配器选项配置。
+1. `harness/run_matrix.py:MODELS`——标签 →（`openai` | `responses` | `converse`，
+   Bedrock 模型 ID，适配器选项）。OpenAI 兼容模型走 SigV4 代理（Chat Completions；
+   若 Chat Completions 拒绝工具则用 Responses API）；Claude 类走 Converse。模型专属的 token 参数或推理强度通过适配器选项配置。
 2. `harness/meter.py:PRICES`——**实际调用路由**的标价（§6）。
 3. 在 us-west-2 确认模型访问（控制台 → Bedrock）；开放权重模型还需确认
    代理可为该模型族签名。

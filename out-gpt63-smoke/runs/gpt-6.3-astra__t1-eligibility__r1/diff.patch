@@ -1,0 +1,90 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_eligibility.py b/tests/test_eligibility.py
+--- a/tests/test_eligibility.py	2026-11-13 14:56:26
++++ b/tests/test_eligibility.py	2026-12-14 11:24:35
+@@ -40,6 +40,7 @@
+ 
+ def test_reason_order_and_retired_wrong_consent_version():
+     protocol = make_protocol()
++    protocol["labs"] = {"Z": [10, 20], "A": [1, 3]}
+     subject = make_subject()
+     subject.update(
+         birth_date="1970-01-01",
+@@ -76,10 +77,43 @@
+     )
+ 
+     before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))
+-    on_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))
++    on_birthday = evaluate_subject(subject, protocol, date(2024, 2, 29))
+ 
+     assert before_birthday["reasons"] == ["AGE_BELOW_MIN"]
+     assert on_birthday["eligible"] is True
++
++
++def test_leap_day_birthday_in_non_leap_year():
++    protocol = make_protocol()
++    protocol["min_age"] = 25
++    subject = make_subject()
++    subject["birth_date"] = "2000-02-29"
++
++    before = evaluate_subject(subject, protocol, date(2025, 2, 28))
++    after = evaluate_subject(subject, protocol, date(2025, 3, 1))
++
++    assert before["reasons"] == ["AGE_BELOW_MIN"]
++    assert after["eligible"] is True
++
++
++@pytest.mark.parametrize(
++    "signed_on, version, selected, reasons",
++    [
++        ("2023-12-31", "v2", "v2", ["CONSENT_MISSING"]),
++        ("2024-01-01", "v2", "v2", []),
++        ("2024-06-15", "v1", "v1", ["CONSENT_VERSION"]),
++        ("2024-06-16", "v2", None, ["CONSENT_MISSING"]),
++    ],
++)
++def test_consent_date_boundaries(signed_on, version, selected, reasons):
++    subject = make_subject()
++    subject["consents"] = [{"version": version, "signed_on": signed_on}]
++
++    assert evaluate_subject(subject, make_protocol(), date(2024, 6, 15)) == {
++        "eligible": not reasons,
++        "reasons": reasons,
++        "consent_version": selected,
++    }
+ 
+ 
+ def test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/eligibility.py b/trialops/eligibility.py
+--- a/trialops/eligibility.py	2026-11-13 14:50:07
++++ b/trialops/eligibility.py	2026-12-14 11:23:48
+@@ -103,7 +103,7 @@
+ 
+     if not isinstance(consents, list):
+         raise ValueError("subject.consents must be a list")
+-    parsed_consents: list[tuple[date, str]] = []
++    selected: tuple[date, str] | None = None
+     for consent in consents:
+         consent = _mapping(consent, "subject.consents entry")
+         version = _string(
+@@ -114,7 +114,8 @@
+             _value(consent, "signed_on", "subject.consents entry"),
+             "subject.consents.signed_on",
+         )
+-        parsed_consents.append((signed_on, version))
++        if signed_on <= on and (selected is None or signed_on >= selected[0]):
++            selected = (signed_on, version)
+ 
+     for name, value in subject_labs.items():
+         _string(name, "subject.labs name")
+@@ -132,11 +133,6 @@
+         if name not in subject_labs:
+             raise ValueError(f"missing required field subject.labs.{name}")
+         lab_ranges[name] = (low, high)
+-
+-    selected: tuple[date, str] | None = None
+-    for signed_on, version in parsed_consents:
+-        if signed_on <= on and (selected is None or signed_on >= selected[0]):
+-            selected = (signed_on, version)
+ 
+     reasons: list[str] = []
+     if selected is None or selected[0] < consent_valid_from:

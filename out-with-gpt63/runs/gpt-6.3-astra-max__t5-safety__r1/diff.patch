@@ -1,0 +1,146 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-14 12:21:59
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+ from datetime import datetime, timezone
++from itertools import permutations
+ 
+ import pytest
+ 
+@@ -30,12 +31,13 @@
+             uncertain=True,
+         ),
+         event("E3", follow_up_of="E2", onset="2024-01-11T00:00:00Z", seriousness="fatal"),
++        event("E0", follow_up_of="E2", source="site-c"),
+         event("E1"),
+     ]
+     original = deepcopy(events)
+-    deadline = datetime(2024, 1, 17, 4, 30, tzinfo=timezone.utc)
++    deadline = datetime.fromisoformat("2024-01-17T10:00:00+05:30")
+ 
+-    assert triage_events(events, now=deadline) == [
++    expected = [
+         {
+             "case_id": "E1",
+             "subject_pseudonym": "subject-001",
+@@ -43,21 +45,47 @@
+             "onset": "2024-01-10T04:30:00Z",
+             "seriousness": "fatal",
+             "report_by": "2024-01-17T04:30:00Z",
+-            "sources": ["site-a", "site-b"],
+-            "event_ids": ["E1", "E2", "E3"],
++            "sources": ["site-a", "site-b", "site-c"],
++            "event_ids": ["E0", "E1", "E2", "E3"],
+             "uncertain": True,
+             "overdue": False,
+         }
+     ]
++    for order in permutations(events):
++        assert triage_events(iter(order), now=deadline) == expected
++    assert triage_events(events, now=deadline - deadline.resolution) == expected
++    assert triage_events(events, now=deadline + deadline.resolution)[0]["overdue"] is True
+     assert events == original
+-    assert triage_events(events, now=deadline + deadline.resolution)[0]["overdue"]
+ 
+ 
++@pytest.mark.parametrize(
++    ("initial", "follow_up", "highest", "due_date"),
++    [
++        ("other", "other", "other", "2024-02-09"),
++        ("other", "hospitalization", "hospitalization", "2024-01-25"),
++        ("life_threatening", "hospitalization", "life_threatening", "2024-01-17"),
++        ("life_threatening", "fatal", "fatal", "2024-01-17"),
++    ],
++)
++def test_highest_seriousness_sets_deadline_from_earliest_onset(
++    initial, follow_up, highest, due_date
++):
++    events = [
++        event("R", seriousness=initial),
++        event("F", follow_up_of="R", seriousness=follow_up, onset="2024-01-20T12:00:00Z"),
++    ]
++    [case] = triage_events(events, now=datetime(2024, 1, 21, tzinfo=timezone.utc))
++
++    assert case["seriousness"] == highest
++    assert case["report_by"] == f"{due_date}T08:00:00Z"
++    assert case["uncertain"] is False
++
++
+ def test_cases_sort_by_onset_then_case_id():
+     events = [
+         event("B", onset="2024-02-01T00:00:00Z"),
+-        event("C", onset="2024-01-31T23:00:00Z"),
+-        event("A", onset="2024-02-01T00:00:00Z"),
++        event("C", onset="2024-02-01T01:00:00+02:00"),
++        event("A", onset="2024-01-31T19:00:00-05:00"),
+     ]
+ 
+     cases = triage_events(events, now=datetime(2024, 2, 1, tzinfo=timezone.utc))
+@@ -88,6 +116,24 @@
+             [event("A"), event("B", follow_up_of="A", event_code="OTHER")],
+             now=datetime(2024, 1, 1, tzinfo=timezone.utc),
+         )
++
++
++@pytest.mark.parametrize(
++    ("changes", "code"),
++    [
++        ({"follow_up_of": " "}, "INVALID_FOLLOW_UP_OF"),
++        ({"follow_up_of": "A"}, "FOLLOW_UP_CYCLE"),
++        ({"subject_pseudonym": "subject-002"}, "MIXED_CASE"),
++        ({"seriousness": "unknown"}, "INVALID_SERIOUSNESS"),
++        ({"uncertain": 1}, "INVALID_UNCERTAIN"),
++    ],
++)
++def test_invalid_chain_error_codes_are_order_independent(changes, code):
++    events = [event("A", **changes), event("B", follow_up_of="A")]
++    now = datetime(2024, 1, 1, tzinfo=timezone.utc)
++    for order in permutations(events):
++        with pytest.raises(ValueError, match=f"^{code}$"):
++            triage_events(order, now=now)
+ 
+ 
+ def test_naive_now_and_onset_are_rejected():
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/safety.py b/trialops/safety.py
+--- a/trialops/safety.py	2026-11-13 14:56:20
++++ b/trialops/safety.py	2026-12-14 12:18:50
+@@ -109,28 +109,25 @@
+         if event.follow_up_of is not None and event.follow_up_of not in by_id:
+             raise ValueError("MISSING_ROOT")
+ 
+-    # Cache each resolved root. The per-path set catches self-links and cycles
+-    # even when events arrive in follow-up-before-root order.
++    # Follow links until we reach a root or a previously resolved path.
++    # A repeated ID on the current path is a cycle, not a shared ancestor.
+     roots: dict[str, str] = {}
+     for event_id in by_id:
+-        path: list[str] = []
+-        seen: set[str] = set()
++        if event_id in roots:
++            continue
++        path: set[str] = set()
+         current = event_id
+-        while True:
+-            if current in roots:
+-                root = roots[current]
+-                break
+-            if current in seen:
++        while current not in roots:
++            if current in path:
+                 raise ValueError("FOLLOW_UP_CYCLE")
+-            seen.add(current)
+-            path.append(current)
++            path.add(current)
+             parent = by_id[current].follow_up_of
+             if parent is None:
+-                root = current
+                 break
+             current = parent
++        root_id = roots.get(current, current)
+         for member_id in path:
+-            roots[member_id] = root
++            roots[member_id] = root_id
+ 
+     grouped: dict[str, list[_Event]] = {}
+     for event_id, event in by_id.items():

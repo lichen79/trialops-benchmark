@@ -1,0 +1,199 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_audit.py b/tests/test_audit.py
+--- a/tests/test_audit.py	2026-11-13 14:56:35
++++ b/tests/test_audit.py	2026-12-14 12:06:19
+@@ -121,6 +121,8 @@
+         append_event(AuditChain(), at=AT.replace(microsecond=1))
+     with pytest.raises(ValueError, match="payload"):
+         append_event(AuditChain(), payload=[])
++    with pytest.raises(ValueError, match="payload"):
++        append_event(AuditChain(), payload={"value": float("nan")})
+     with pytest.raises(ValueError, match="actor"):
+         first.append(
+             event_id="event-2",
+@@ -144,6 +146,11 @@
+     assert chain.verify(
+         chain.records[:1], expected_head=trusted_head, expected_length=2
+     ) == ["HEAD_MISMATCH", "LENGTH_MISMATCH"]
++    with pytest.raises(ValueError) as exc:
++        AuditChain.from_records(
++            chain.records[:1], expected_head=trusted_head, expected_length=2
++        )
++    assert str(exc.value) == "INVALID_CHAIN:HEAD_MISMATCH,LENGTH_MISMATCH"
+ 
+ 
+ def test_independent_golden_record_hash():
+@@ -156,3 +163,108 @@
+     )
+ 
+     assert record["hash"] == "92d5600f044f4bcd2134215e770f49cac60926e50670c3f58930eba13db528ba"
++
++
++def test_restore_one_shot_snapshot_and_continue():
++    original = AuditChain()
++    append_event(original)
++    append_event(original, "event-2", AT + timedelta(seconds=1))
++    trusted_head = original.head()
++    snapshot = json.loads(json.dumps(original.records))
++
++    restored = AuditChain.from_records(
++        iter(snapshot), expected_head=trusted_head, expected_length=2
++    )
++    assert restored.records == original.records
++    assert restored.head() == restored.previous_hash == trusted_head
++    for event_id in ("event-1", "event-2"):
++        with pytest.raises(ValueError, match="unique"):
++            append_event(restored, event_id, AT + timedelta(seconds=2))
++
++    next_record = append_event(restored, "event-3", AT + timedelta(seconds=2))
++    assert next_record["sequence"] == 3
++    assert next_record["previous_hash"] == trusted_head
++    assert next_record == append_event(original, "event-3", AT + timedelta(seconds=2))
++    assert restored.verify(restored.records) == []
++
++
++def test_restores_have_independent_records_heads_and_event_ids():
++    original = AuditChain()
++    append_event(original, payload={"nested": {"items": [1]}})
++    trusted_head = original.head()
++    first = AuditChain.from_records(
++        original.records, expected_head=trusted_head, expected_length=1
++    )
++    second = AuditChain.from_records(
++        original.records, expected_head=trusted_head, expected_length=1
++    )
++
++    first_record = append_event(first, "event-2", AT + timedelta(seconds=1))
++    assert second.head() == original.head() == trusted_head
++    assert len(second.records) == len(original.records) == 1
++    second_record = append_event(second, "event-2", AT + timedelta(seconds=2))
++    assert second_record["previous_hash"] == trusted_head
++    assert second_record["hash"] != first_record["hash"]
++
++    original.records[0]["payload"]["nested"]["items"].append(2)
++    assert first.records[0]["payload"]["nested"]["items"] == [1]
++    first.records[0]["payload"]["nested"]["items"].append(3)
++    assert original.records[0]["payload"]["nested"]["items"] == [1, 2]
++    assert second.records[0]["payload"]["nested"]["items"] == [1]
++    assert second.verify(second.records) == []
++
++
++def test_restore_empty_snapshot_and_require_both_anchors():
++    with pytest.raises(TypeError):
++        AuditChain.from_records([], expected_length=0)
++    with pytest.raises(TypeError):
++        AuditChain.from_records([], expected_head=GENESIS_HASH)
++
++    restored = AuditChain.from_records([], expected_head=GENESIS_HASH, expected_length=0)
++    assert restored.head() == GENESIS_HASH
++    assert append_event(restored) == append_event(AuditChain())
++
++
++@pytest.mark.parametrize(
++    "head, length, error",
++    [
++        ("f" * 64, 0, "HEAD_MISMATCH"),
++        (GENESIS_HASH, 1, "LENGTH_MISMATCH"),
++        (None, 0, "HEAD_MISMATCH"),
++        (GENESIS_HASH, None, "LENGTH_MISMATCH"),
++    ],
++)
++def test_restore_rejects_wrong_empty_snapshot_anchors(head, length, error):
++    with pytest.raises(ValueError) as exc:
++        AuditChain.from_records([], expected_head=head, expected_length=length)
++    assert str(exc.value) == "INVALID_CHAIN:" + error
++
++
++def test_restore_checks_internal_errors_and_rehashed_edits():
++    chain = AuditChain()
++    record = append_event(chain)
++    trusted_head = chain.head()
++    record["payload"]["value"] = 2
++    with pytest.raises(ValueError) as exc:
++        AuditChain.from_records(
++            chain.records, expected_head=trusted_head, expected_length=1
++        )
++    assert str(exc.value) == "INVALID_CHAIN:BAD_HASH"
++
++    rehash(record)
++    assert chain.verify(chain.records) == []
++    with pytest.raises(ValueError) as exc:
++        AuditChain.from_records(
++            chain.records, expected_head=trusted_head, expected_length=1
++        )
++    assert str(exc.value) == "INVALID_CHAIN:HEAD_MISMATCH"
++
++
++def test_restore_rejects_noncanonical_timestamp_even_with_matching_hash():
++    record = append_event(AuditChain())
++    record["at"] = "2024-06-15T12:00:00+00:00"
++    rehash(record)
++    with pytest.raises(ValueError) as exc:
++        AuditChain.from_records([record], expected_head=record["hash"], expected_length=1)
++    assert str(exc.value) == "INVALID_CHAIN:MALFORMED_TIMESTAMP"
++    assert record["at"] == "2024-06-15T12:00:00+00:00"
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/audit.py b/trialops/audit.py
+--- a/trialops/audit.py	2026-11-13 20:17:29
++++ b/trialops/audit.py	2026-12-14 12:04:05
+@@ -1,11 +1,12 @@
+ """A small tamper-evident chain for synthetic operational events."""
+ 
++from collections.abc import Iterable
+ from copy import deepcopy
+ from datetime import datetime, timezone
+ import hashlib
+ import json
+ import re
+-from typing import Any
++from typing import Any, Self
+ 
+ GENESIS_HASH = "0" * 64
+ 
+@@ -82,7 +83,38 @@
+         self.records: list[dict[str, Any]] = []
+         self._event_ids: set[str] = set()
+ 
++    @classmethod
++    def from_records(
++        cls,
++        records: Iterable[dict[str, Any]],
++        *,
++        expected_head: str,
++        expected_length: int,
++    ) -> Self:
++        """Restore an independent snapshot verified against both trusted anchors."""
+ 
++        try:
++            snapshot = list(records)
++        except (TypeError, ValueError):
++            raise ValueError("INVALID_CHAIN:MALFORMED_RECORD") from None
++
++        errors = cls.verify(
++            snapshot, expected_head=expected_head, expected_length=expected_length
++        )
++        # None skips a check in verify(), but neither check is optional here.
++        if expected_head is None:
++            errors.append("HEAD_MISMATCH")
++        if expected_length is None:
++            errors.append("LENGTH_MISMATCH")
++        if errors:
++            raise ValueError("INVALID_CHAIN:" + ",".join(sorted(errors)))
++
++        chain = cls()
++        chain.records = deepcopy(snapshot)
++        chain.previous_hash = expected_head
++        chain._event_ids = {record["event_id"] for record in chain.records}
++        return chain
++
+     def head(self) -> str:
+         """Return the current trusted head, or the genesis hash when empty."""
+ 
+@@ -139,7 +171,8 @@
+         """Verify internal invariants and optional trusted head and length."""
+ 
+         try:
+-            records = list(records)
++            if type(records) is not list:
++                records = list(records)
+         except (TypeError, ValueError):
+             return ["MALFORMED_RECORD"]
+ 

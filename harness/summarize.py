@@ -15,9 +15,10 @@ from meter import PRICES
 
 DEMO = Path(__file__).resolve().parent.parent
 OUT = DEMO / os.environ.get("P117_OUT", "out")
-ORDER = ["kimi-k3.1-pro", "glm-5.3", "glm-5.4", "glm-5.4-low", "amazon-ergo", "claude-opus-5.5", "claude-fable-5-2"]
+ORDER = ["kimi-k3.1-pro", "glm-5.3", "glm-5.4", "glm-5.4-low", "amazon-ergo", "gpt-6.3-astra-low", "gpt-6.3-astra",
+         "gpt-6.3-astra-max", "claude-opus-5.5", "claude-fable-5-2"]
 OPEN = {"kimi-k3.1-pro", "glm-5.3", "amazon-ergo"}
-PROPRIETARY = {"claude-opus-5.5", "claude-fable-5-2"}
+PROPRIETARY = {"gpt-6.3-astra-low", "gpt-6.3-astra", "gpt-6.3-astra-max", "claude-opus-5.5", "claude-fable-5-2"}
 
 
 def main() -> None:

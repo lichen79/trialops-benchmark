@@ -4,9 +4,12 @@
     "out-live/results.jsonl",
     "out-ergo/results.jsonl",
     "out-glm54/results.jsonl",
-    "out-glm54-low/results.jsonl"
+    "out-glm54-low/results.jsonl",
+    "out-gpt63-low/results.jsonl",
+    "out-gpt63/results.jsonl",
+    "out-gpt63-max/results.jsonl"
   ],
-  "runs": 198,
+  "runs": 252,
   "dimensions": [
     "correctness",
     "requirements",
@@ -120,6 +123,66 @@
         "integration": 75.0,
         "efficiency": 62.2,
         "discipline": 77.8
+      }
+    },
+    "gpt-6.3-astra-low": {
+      "label": "GPT-6.3 Astra (low)",
+      "color": "#f09bcb",
+      "runs": 18,
+      "median_calls": 7.0,
+      "natural_finishes": 18,
+      "hidden_passed": 585,
+      "hidden_executed": 585,
+      "requirement_runs": 18,
+      "integration_runs": 12,
+      "integration_attempts": 12,
+      "clean_runs": 18,
+      "radar_scores": {
+        "correctness": 100.0,
+        "requirements": 100.0,
+        "integration": 100.0,
+        "efficiency": 88.3,
+        "discipline": 100.0
+      }
+    },
+    "gpt-6.3-astra": {
+      "label": "GPT-6.3 Astra (medium)",
+      "color": "#d9479c",
+      "runs": 18,
+      "median_calls": 7.5,
+      "natural_finishes": 18,
+      "hidden_passed": 585,
+      "hidden_executed": 585,
+      "requirement_runs": 18,
+      "integration_runs": 12,
+      "integration_attempts": 12,
+      "clean_runs": 18,
+      "radar_scores": {
+        "correctness": 100.0,
+        "requirements": 100.0,
+        "integration": 100.0,
+        "efficiency": 87.5,
+        "discipline": 100.0
+      }
+    },
+    "gpt-6.3-astra-max": {
+      "label": "GPT-6.3 Astra (max)",
+      "color": "#9e1a60",
+      "runs": 18,
+      "median_calls": 18.0,
+      "natural_finishes": 18,
+      "hidden_passed": 585,
+      "hidden_executed": 585,
+      "requirement_runs": 18,
+      "integration_runs": 12,
+      "integration_attempts": 12,
+      "clean_runs": 18,
+      "radar_scores": {
+        "correctness": 100.0,
+        "requirements": 100.0,
+        "integration": 100.0,
+        "efficiency": 70.0,
+        "discipline": 100.0
       }
     },
     "claude-opus-5.5": {

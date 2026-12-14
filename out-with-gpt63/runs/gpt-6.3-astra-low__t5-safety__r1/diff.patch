@@ -1,0 +1,48 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-14 11:34:56
+@@ -53,6 +53,44 @@
+     assert triage_events(events, now=deadline + deadline.resolution)[0]["overdue"]
+ 
+ 
++@pytest.mark.parametrize(
++    'lower,higher,due',
++    [
++        ('other', 'other', '2024-02-09'),
++        ('other', 'hospitalization', '2024-01-25'),
++        ('hospitalization', 'life_threatening', '2024-01-17'),
++        ('life_threatening', 'fatal', '2024-01-17'),
++    ],
++)
++def test_precedence_and_deadlines_are_order_independent(lower, higher, due):
++    events = [
++        event('A', seriousness=lower),
++        event('B', follow_up_of='A', seriousness=higher, onset='2024-01-12T00:00:00Z'),
++        event('C', follow_up_of='B', seriousness=lower),
++    ]
++    now = datetime.fromisoformat(due + 'T10:00:00+02:00')
++    cases = triage_events(events, now=now)
++    assert cases == triage_events(reversed(events), now=now)
++    case, = cases
++    assert case['seriousness'] == higher
++    assert case['report_by'] == due + 'T08:00:00Z'
++    assert case['overdue'] is False
++
++
++@pytest.mark.parametrize(
++    'changes,code',
++    [
++        ({'seriousness': 'unknown'}, 'INVALID_SERIOUSNESS'),
++        ({'follow_up_of': ' '}, 'INVALID_FOLLOW_UP_OF'),
++        ({'follow_up_of': 'B'}, 'FOLLOW_UP_CYCLE'),
++        ({'follow_up_of': 'A', 'subject_pseudonym': 'subject-002'}, 'MIXED_CASE'),
++    ],
++)
++def test_invalid_follow_up_codes(changes, code):
++    with pytest.raises(ValueError, match=f'^{code}$'):
++        triage_events([event('A'), event('B', **changes)], now=datetime(2024, 1, 1, tzinfo=timezone.utc))
++
++
+ def test_cases_sort_by_onset_then_case_id():
+     events = [
+         event("B", onset="2024-02-01T00:00:00Z"),

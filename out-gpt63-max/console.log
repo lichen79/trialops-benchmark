@@ -1,0 +1,20 @@
+11:43:16 start: meter $0.00 (hard stop $90.0)
+11:48:08 gpt-6.3-astra-max__t1-eligibility__r2: PASS stop=finish calls=19 fmt=0 api_err=0 $0.724 292s hidden 19/19 | meter $2.32
+11:50:05 gpt-6.3-astra-max__t1-eligibility__r1: PASS stop=finish calls=22 fmt=0 api_err=0 $1.103 409s hidden 19/19 | meter $3.00
+11:52:26 gpt-6.3-astra-max__t1-eligibility__r3: PASS stop=finish calls=26 fmt=0 api_err=0 $1.479 550s hidden 19/19 | meter $4.50
+12:00:56 gpt-6.3-astra-max__t2-privacy__r1: PASS stop=finish calls=15 fmt=0 api_err=0 $2.041 650s hidden 33/33 | meter $8.95
+12:04:42 gpt-6.3-astra-max__t2-privacy__r2: PASS stop=finish calls=18 fmt=0 api_err=0 $2.988 994s hidden 33/33 | meter $10.97
+12:07:09 gpt-6.3-astra-max__t3-audit__r1: PASS stop=finish calls=16 fmt=0 api_err=0 $1.086 372s hidden 57/57 | meter $12.17
+12:09:53 gpt-6.3-astra-max__t3-audit__r2: PASS stop=finish calls=12 fmt=0 api_err=0 $0.946 310s hidden 57/57 | meter $13.88
+12:10:39 gpt-6.3-astra-max__t2-privacy__r3: PASS stop=finish calls=19 fmt=0 api_err=0 $3.167 1093s hidden 33/33 | meter $14.21
+12:15:12 gpt-6.3-astra-max__t4-scheduling__r1: PASS stop=finish calls=18 fmt=0 api_err=0 $1.409 483s hidden 26/26 | meter $16.69
+12:16:17 gpt-6.3-astra-max__t3-audit__r3: PASS stop=finish calls=13 fmt=0 api_err=0 $0.968 337s hidden 57/57 | meter $17.18
+12:16:45 gpt-6.3-astra-max__t4-scheduling__r2: PASS stop=finish calls=13 fmt=0 api_err=0 $1.286 412s hidden 26/26 | meter $17.34
+12:22:17 gpt-6.3-astra-max__t5-safety__r1: PASS stop=finish calls=13 fmt=0 api_err=0 $1.226 425s hidden 15/15 | meter $20.34
+12:23:34 gpt-6.3-astra-max__t5-safety__r2: PASS stop=finish calls=14 fmt=0 api_err=0 $1.091 409s hidden 15/15 | meter $21.17
+12:24:38 gpt-6.3-astra-max__t4-scheduling__r3: PASS stop=finish calls=15 fmt=0 api_err=0 $1.597 501s hidden 26/26 | meter $21.50
+12:34:22 gpt-6.3-astra-max__t6-governance__r1: PASS stop=finish calls=23 fmt=0 api_err=0 $2.086 725s hidden 45/45 | meter $26.60
+12:34:31 gpt-6.3-astra-max__t5-safety__r3: PASS stop=finish calls=21 fmt=0 api_err=0 $1.631 593s hidden 15/15 | meter $26.77
+12:34:46 gpt-6.3-astra-max__t6-governance__r2: PASS stop=finish calls=23 fmt=0 api_err=0 $2.005 672s hidden 45/45 | meter $26.86
+12:42:56 gpt-6.3-astra-max__t6-governance__r3: PASS stop=finish calls=20 fmt=0 api_err=0 $1.346 504s hidden 45/45 | meter $28.18
+12:42:56 done: meter $28.18

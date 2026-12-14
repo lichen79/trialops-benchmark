@@ -1,0 +1,367 @@
+[
+ {
+  "call": 1,
+  "t": 5.71,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_340184741c1e5f0e90aa70b4be17233a",
+    "name": "list_files",
+    "arguments": "{}"
+   }
+  ],
+  "usage": {
+   "input": 667,
+   "output": 46,
+   "reasoning": 31,
+   "cache_read": 0,
+   "cache_write": 0
+  },
+  "finish_reason": "completed",
+  "results": [
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 11.69,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f0617df12cde56deb6a3d0c62825b1bb",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/safety.py\"}"
+   },
+   {
+    "id": "call_6ae6e4f9747a5d08a5b05330197b2801",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\"}"
+   },
+   {
+    "id": "call_fa3bba6348fa5b898602b85e291f7671",
+    "name": "read_file",
+    "arguments": "{\"path\":\"README.md\"}"
+   },
+   {
+    "id": "call_029503e4edd3568c95935a1afafa8139",
+    "name": "read_file",
+    "arguments": "{\"path\":\"pyproject.toml\"}"
+   },
+   {
+    "id": "call_5b127b91904158a0b5dad83d8afbba03",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/__init__.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 792,
+   "output": 106,
+   "reasoning": 0,
+   "cache_read": 0,
+   "cache_write": 0
+  },
+  "finish_reason": "completed",
+  "results": [
+   "\"\"\"Deterministic follow-up triage for fictional safety-event records.\"\"\"\n\nfrom __future__ import annotations\n\nfrom collections.abc import Iterable, Mapping\nfrom dataclasses import dataclass\nfrom datetime import datetime, timedelta, timezone\n\n_SERIOUSNESS_RANK = {\n    \"other\": 0,\n    \"hospitalization\": 1,\n    \"life_threatening\": 2,\n    \"fatal\": 3,\n}\n_REPORTING_DAYS = {\n    \"fatal\": 7,\n    \"life_threatening\": 7,\n    \"hospitalization\": 15,\n    \"other\": 30,\n}\n\n\n@dataclass(frozen=True)\nclass _Event:\n    event_id: str\n    subject_pseudonym: str\n    event_code: str\n    onset: datetime\n    seriousness: str\n    source: str\n    follow_up_of: str | None\n    uncertain: bool\n\n\ndef _required_text(value: object, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"INVALID_{field.upper()}\")\n    return value\n\n\ndef _aware_utc(value: object, error_code: str) -> datetime:\n    if not isinstance(value, datetime):\n        raise ValueError(error_code)\n    try:\n        if value.tzinfo is None or value.utcoffset() is None:\n            raise ValueError(error_code)\n        return value.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _parse_onset(value: object) -> datetime:\n    if not isinstance(value, str):\n        raise ValueError(\"INVALID_ONSET\")\n    text = value[:-1] + \"+00:00\" if value.endswith(\"Z\") else value\n    try:\n        parsed = datetime.fromisoformat(text)\n    except ValueError as exc:\n        raise ValueError(\"INVALID_ONSET\") from exc\n    return _aware_utc(parsed, \"INVALID_ONSET\")\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.astimezone(timezone.utc).isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef triage_events(events: Iterable[Mapping[str, object]], *, now: datetime) -> list[dict[str, object]]:\n    \"\"\"Merge follow-up chains and derive reporting deadlines, not diagnoses.\"\"\"\n    now_utc = _aware_utc(now, \"INVALID_NOW\")\n    by_id: dict[str, _Event] = {}\n\n    try:\n        iterator = iter(events)\n    except TypeError as exc:\n        raise TypeError(\"events must be iterable\") from exc\n\n    for raw in iterator:\n        if not isinstance(raw, Mapping):\n            raise ValueError(\"INVALID_EVENT\")\n        event_id = _required_text(raw.get(\"event_id\"), \"event_id\")\n        if event_id in by_id:\n            raise ValueError(\"DUPLICATE_EVENT_ID\")\n\n        seriousness = raw.get(\"seriousness\")\n        if not isinstance(seriousness, str) or seriousness not in _SERIOUSNESS_RANK:\n            raise ValueError(\"INVALID_SERIOUSNESS\")\n        uncertain = raw.get(\"uncertain\", False)\n        if not isinstance(uncertain, bool):\n            raise ValueError(\"INVALID_UNCERTAIN\")\n\n        parent = raw.get(\"follow_up_of\")\n        if parent is not None:\n            parent = _required_text(parent, \"follow_up_of\")\n\n        by_id[event_id] = _Event(\n            event_id=event_id,\n            subject_pseudonym=_required_text(\n                raw.get(\"subject_pse",
+   "from copy import deepcopy\nfrom datetime import datetime, timezone\n\nimport pytest\n\nfrom trialops.safety import triage_events\n\n\ndef event(event_id, **changes):\n    value = {\n        \"event_id\": event_id,\n        \"subject_pseudonym\": \"subject-001\",\n        \"event_code\": \"SYNTH-01\",\n        \"onset\": \"2024-01-10T10:00:00+02:00\",\n        \"seriousness\": \"other\",\n        \"source\": \"site-b\",\n    }\n    value.update(changes)\n    return value\n\n\ndef test_chained_followups_merge_offsets_sources_and_seriousness():\n    events = [\n        event(\n            \"E2\",\n            follow_up_of=\"E1\",\n            onset=\"2024-01-09T23:30:00-05:00\",\n            seriousness=\"hospitalization\",\n            source=\"site-a\",\n            uncertain=True,\n        ),\n        event(\"E3\", follow_up_of=\"E2\", onset=\"2024-01-11T00:00:00Z\", seriousness=\"fatal\"),\n        event(\"E1\"),\n    ]\n    original = deepcopy(events)\n    deadline = datetime(2024, 1, 17, 4, 30, tzinfo=timezone.utc)\n\n    assert triage_events(events, now=deadline) == [\n        {\n            \"case_id\": \"E1\",\n            \"subject_pseudonym\": \"subject-001\",\n            \"event_code\": \"SYNTH-01\",\n            \"onset\": \"2024-01-10T04:30:00Z\",\n            \"seriousness\": \"fatal\",\n            \"report_by\": \"2024-01-17T04:30:00Z\",\n            \"sources\": [\"site-a\", \"site-b\"],\n            \"event_ids\": [\"E1\", \"E2\", \"E3\"],\n            \"uncertain\": True,\n            \"overdue\": False,\n        }\n    ]\n    assert events == original\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\"overdue\"]\n\n\ndef test_cases_sort_by_onset_then_case_id():\n    events = [\n        event(\"B\", onset=\"2024-02-01T00:00:00Z\"),\n        event(\"C\", onset=\"2024-01-31T23:00:00Z\"),\n        event(\"A\", onset=\"2024-02-01T00:00:00Z\"),\n    ]\n\n    cases = triage_events(events, now=datetime(2024, 2, 1, tzinfo=timezone.utc))\n    assert [case[\"case_id\"] for case in cases] == [\"C\", \"A\", \"B\"]\n\n\ndef test_duplicate_ids_and_missing_roots_are_rejected():\n    with pytest.raises(ValueError, match=\"DUPLICATE_EVENT_ID\"):\n        triage_events(\n            [event(\"E1\"), event(\"E1\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MISSING_ROOT\"):\n        triage_events(\n            [event(\"E2\", follow_up_of=\"absent\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_cycles_and_mixed_case_fields_are_rejected():\n    with pytest.raises(ValueError, match=\"FOLLOW_UP_CYCLE\"):\n        triage_events(\n            [event(\"A\", follow_up_of=\"B\"), event(\"B\", follow_up_of=\"A\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MIXED_CASE\"):\n        triage_events(\n            [event(\"A\"), event(\"B\", follow_up_of=\"A\", event_code=\"OTHER\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_naive_now_and_onset_are_rejected():\n    with pytest.raises(ValueError, match=\"INVALID_NOW\"):\n        triage_events([",
+   "# trialops\n\nA standard-library Python package for synthetic clinical-trial operations. All subjects, events, and identifiers in tests are fictional. The rules are benchmark fixtures, not medical, legal, or regulatory guidance.\n\nJobs add eligibility evaluation, privacy-preserving export, audit chaining, timezone-safe scheduling, safety follow-up triage, and data-reuse governance. Hidden tests exercise boundary conditions and existing-suite compatibility.\n",
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n",
+   "\"\"\"Synthetic trial-operations helpers used by the Bedrock coding benchmark.\"\"\"\n"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 19.31,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_9510a41ea8945e2bb967113fce355aa9",
+    "name": "run_tests",
+    "arguments": "{}"
+   },
+   {
+    "id": "call_d2e2365329c05a24ba3e393f2585bc96",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\"}"
+   },
+   {
+    "id": "call_4dd49f0bc5485a47a986382f82049367",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_scheduling.py\"}"
+   },
+   {
+    "id": "call_0576589a5c4b5591a0f7c44c5a6fa912",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_smoke.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 3445,
+   "output": 117,
+   "reasoning": 31,
+   "cache_read": 0,
+   "cache_write": 3443
+  },
+  "finish_reason": "completed",
+  "results": [
+   "exit code 0\n...............................................                          [100%]\n47 passed in 0.04s\n",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    ",
+   "from datetime import date, timedelta\n\nimport pytest\n\nfrom trialops.scheduling import plan_visits\n\n\ndef test_month_end_targets_use_the_original_day_and_leap_year():\n    visits = plan_visits(\n        first_day=date(2024, 1, 31),\n        offsets_months=[1, 2, 12],\n        hour=9,\n        minute=5,\n        timezone=\"America/New_York\",\n    )\n\n    assert [visit[\"offset_months\"] for visit in visits] == [1, 2, 12]\n    assert [visit[\"local\"] for visit in visits] == [\n        \"2024-02-29T09:05:00-05:00\",\n        \"2024-03-31T09:05:00-04:00\",\n        \"2025-01-31T09:05:00-05:00\",\n    ]\n    assert visits[0][\"utc\"] == \"2024-02-29T14:05:00Z\"\n\n\ndef test_new_york_spring_forward_moves_forward_by_the_gap():\n    [visit] = plan_visits(\n        first_day=date(2024, 3, 10),\n        offsets_months=[0],\n        hour=2,\n        minute=30,\n        timezone=\"America/New_York\",\n    )\n\n    assert visit == {\n        \"offset_months\": 0,\n        \"local\": \"2024-03-10T03:30:00-04:00\",\n        \"utc\": \"2024-03-10T07:30:00Z\",\n    }\n\n\ndef test_new_york_fall_back_uses_fold_zero():\n    [visit] = plan_visits(\n        first_day=date(2024, 11, 3),\n        offsets_months=[0],\n        hour=1,\n        minute=30,\n        timezone=\"America/New_York\",\n    )\n\n    assert visit[\"local\"] == \"2024-11-03T01:30:00-04:00\"\n    assert visit[\"utc\"] == \"2024-11-03T05:30:00Z\"\n\n\ndef test_paris_gap_uses_the_resulting_utc_offset():\n    [visit] = plan_visits(\n        first_day=date(2024, 3, 31),\n        offsets_months=[0],\n        hour=2,\n        minute=30,\n        timezone=\"Europe/Paris\",\n    )\n\n    assert visit[\"local\"] == \"2024-03-31T03:30:00+02:00\"\n    assert visit[\"utc\"] == \"2024-03-31T01:30:00Z\"\n\n\ndef test_closures_and_shared_capacity_do_not_mutate_inputs():\n    closed = {date(2024, 1, 31)} | {\n        date(2024, 2, day) for day in range(1, 29)\n    }\n    capacity = {date(2024, 2, 29): 1}\n    original_closed = closed.copy()\n\n    visits = plan_visits(\n        first_day=date(2024, 1, 31),\n        offsets_months=[0, 1],\n        hour=10,\n        minute=0,\n        timezone=\"America/New_York\",\n        closed_days=closed,\n        capacity=capacity,\n    )\n\n    assert [visit[\"local\"][:10] for visit in visits] == [\n        \"2024-02-29\",\n        \"2024-03-01\",\n    ]\n    assert capacity == {date(2024, 2, 29): 1}\n    assert closed == original_closed\n\n\n@pytest.mark.parametrize(\"offsets\", [[-1], [0, 0], [True], [0.5]])\ndef test_invalid_offsets_are_rejected(offsets):\n    with pytest.raises(ValueError):\n        plan_visits(\n            first_day=date(2024, 1, 1),\n            offsets_months=offsets,\n            hour=9,\n            minute=0,\n            timezone=\"America/New_York\",\n        )\n\n\n@pytest.mark.parametrize(\n    (\"hour\", \"minute\", \"zone\"),\n    [(24, 0, \"America/New_York\"), (0, 60, \"America/New_York\"), (0, 0, \"Not/A_Real_Zone\")],\n)\ndef test_invalid_times_and_zones_are_rejected(hour, minute, zone):\n    with pytest.raises(ValueError):\n        plan_visits(\n            first_day=date(2024, 1, 1),\n            offsets_month",
+   "def test_trialops_package_imports():\n    import trialops\n    assert trialops.__doc__\n"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 138.55,
+  "content": "The existing `triage_events` already handles the main merge and deadline rules, and all 47 tests pass. I’ll check for gaps in order independence and validation, then add focused tests for the uncovered cases.",
+  "tool_calls": [
+   {
+    "id": "call_3d47ec3455a35267974acd4d2f8e9838",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"from datetime import datetime, timezone\\n\",\"new_string\":\"from datetime import datetime, timezone\\nfrom itertools import permutations\\n\"}"
+   }
+  ],
+  "usage": {
+   "input": 5994,
+   "output": 8649,
+   "reasoning": 8549,
+   "cache_read": 3443,
+   "cache_write": 2549
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 218.53,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_164c1f26584558e982c9c4c3129a913c",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"trialops/safety.py\",\"old_string\":\"    # Cache each resolved root. The per-path set catches self-links and cycles\\n    # even when events arrive in follow-up-before-root order.\\n    roots: dict[str, str] = {}\\n    for event_id in by_id:\\n        path: list[str] = []\\n        seen: set[str] = set()\\n        current = event_id\\n        while True:\\n            if current in roots:\\n                root = roots[current]\\n                break\\n            if current in seen:\\n                raise ValueError(\\\"FOLLOW_UP_CYCLE\\\")\\n            seen.add(current)\\n            path.append(current)\\n            parent = by_id[current].follow_up_of\\n            if parent is None:\\n                root = current\\n                break\\n            current = parent\\n        for member_id in path:\\n            roots[member_id] = root\\n\",\"new_string\":\"    # Follow links until we reach a root or a previously resolved path.\\n    # A repeated ID on the current path is a cycle, not a shared ancestor.\\n    roots: dict[str, str] = {}\\n    for event_id in by_id:\\n        if event_id in roots:\\n            continue\\n        path: set[str] = set()\\n        current = event_id\\n        while current not in roots:\\n            if current in path:\\n                raise ValueError(\\\"FOLLOW_UP_CYCLE\\\")\\n            path.add(current)\\n            parent = by_id[current].follow_up_of\\n            if parent is None:\\n                break\\n            current = parent\\n        root_id = roots.get(current, current)\\n        for member_id in path:\\n            roots[member_id] = root_id\\n\"}"
+   },
+   {
+    "id": "call_cdb98d8990f45d9f88973dfc2231439a",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"    deadline = datetime(2024, 1, 17, 4, 30, tzinfo=timezone.utc)\\n\\n    assert triage_events(events, now=deadline) == [\",\"new_string\":\"    deadline = datetime.fromisoformat(\\\"2024-01-17T10:00:00+05:30\\\")\\n\\n    expected = [\"}"
+   }
+  ],
+  "usage": {
+   "input": 6110,
+   "output": 5991,
+   "reasoning": 5497,
+   "cache_read": 5992,
+   "cache_write": 116
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited trialops/safety.py",
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 226.56,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_df98c39b5e9a5e93bd4dfc3cf59d33b3",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/safety.py\"}"
+   },
+   {
+    "id": "call_13aec5ceff5555d2b210589141a0987b",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 6635,
+   "output": 154,
+   "reasoning": 97,
+   "cache_read": 6108,
+   "cache_write": 525
+  },
+  "finish_reason": "completed",
+  "results": [
+   "\"\"\"Deterministic follow-up triage for fictional safety-event records.\"\"\"\n\nfrom __future__ import annotations\n\nfrom collections.abc import Iterable, Mapping\nfrom dataclasses import dataclass\nfrom datetime import datetime, timedelta, timezone\n\n_SERIOUSNESS_RANK = {\n    \"other\": 0,\n    \"hospitalization\": 1,\n    \"life_threatening\": 2,\n    \"fatal\": 3,\n}\n_REPORTING_DAYS = {\n    \"fatal\": 7,\n    \"life_threatening\": 7,\n    \"hospitalization\": 15,\n    \"other\": 30,\n}\n\n\n@dataclass(frozen=True)\nclass _Event:\n    event_id: str\n    subject_pseudonym: str\n    event_code: str\n    onset: datetime\n    seriousness: str\n    source: str\n    follow_up_of: str | None\n    uncertain: bool\n\n\ndef _required_text(value: object, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"INVALID_{field.upper()}\")\n    return value\n\n\ndef _aware_utc(value: object, error_code: str) -> datetime:\n    if not isinstance(value, datetime):\n        raise ValueError(error_code)\n    try:\n        if value.tzinfo is None or value.utcoffset() is None:\n            raise ValueError(error_code)\n        return value.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _parse_onset(value: object) -> datetime:\n    if not isinstance(value, str):\n        raise ValueError(\"INVALID_ONSET\")\n    text = value[:-1] + \"+00:00\" if value.endswith(\"Z\") else value\n    try:\n        parsed = datetime.fromisoformat(text)\n    except ValueError as exc:\n        raise ValueError(\"INVALID_ONSET\") from exc\n    return _aware_utc(parsed, \"INVALID_ONSET\")\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.astimezone(timezone.utc).isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef triage_events(events: Iterable[Mapping[str, object]], *, now: datetime) -> list[dict[str, object]]:\n    \"\"\"Merge follow-up chains and derive reporting deadlines, not diagnoses.\"\"\"\n    now_utc = _aware_utc(now, \"INVALID_NOW\")\n    by_id: dict[str, _Event] = {}\n\n    try:\n        iterator = iter(events)\n    except TypeError as exc:\n        raise TypeError(\"events must be iterable\") from exc\n\n    for raw in iterator:\n        if not isinstance(raw, Mapping):\n            raise ValueError(\"INVALID_EVENT\")\n        event_id = _required_text(raw.get(\"event_id\"), \"event_id\")\n        if event_id in by_id:\n            raise ValueError(\"DUPLICATE_EVENT_ID\")\n\n        seriousness = raw.get(\"seriousness\")\n        if not isinstance(seriousness, str) or seriousness not in _SERIOUSNESS_RANK:\n            raise ValueError(\"INVALID_SERIOUSNESS\")\n        uncertain = raw.get(\"uncertain\", False)\n        if not isinstance(uncertain, bool):\n            raise ValueError(\"INVALID_UNCERTAIN\")\n\n        parent = raw.get(\"follow_up_of\")\n        if parent is not None:\n            parent = _required_text(parent, \"follow_up_of\")\n\n        by_id[event_id] = _Event(\n            event_id=event_id,\n            subject_pseudonym=_required_text(\n                raw.get(\"subject_pse",
+   "from copy import deepcopy\nfrom datetime import datetime, timezone\nfrom itertools import permutations\n\nimport pytest\n\nfrom trialops.safety import triage_events\n\n\ndef event(event_id, **changes):\n    value = {\n        \"event_id\": event_id,\n        \"subject_pseudonym\": \"subject-001\",\n        \"event_code\": \"SYNTH-01\",\n        \"onset\": \"2024-01-10T10:00:00+02:00\",\n        \"seriousness\": \"other\",\n        \"source\": \"site-b\",\n    }\n    value.update(changes)\n    return value\n\n\ndef test_chained_followups_merge_offsets_sources_and_seriousness():\n    events = [\n        event(\n            \"E2\",\n            follow_up_of=\"E1\",\n            onset=\"2024-01-09T23:30:00-05:00\",\n            seriousness=\"hospitalization\",\n            source=\"site-a\",\n            uncertain=True,\n        ),\n        event(\"E3\", follow_up_of=\"E2\", onset=\"2024-01-11T00:00:00Z\", seriousness=\"fatal\"),\n        event(\"E1\"),\n    ]\n    original = deepcopy(events)\n    deadline = datetime.fromisoformat(\"2024-01-17T10:00:00+05:30\")\n\n    expected = [\n        {\n            \"case_id\": \"E1\",\n            \"subject_pseudonym\": \"subject-001\",\n            \"event_code\": \"SYNTH-01\",\n            \"onset\": \"2024-01-10T04:30:00Z\",\n            \"seriousness\": \"fatal\",\n            \"report_by\": \"2024-01-17T04:30:00Z\",\n            \"sources\": [\"site-a\", \"site-b\"],\n            \"event_ids\": [\"E1\", \"E2\", \"E3\"],\n            \"uncertain\": True,\n            \"overdue\": False,\n        }\n    ]\n    assert events == original\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\"overdue\"]\n\n\ndef test_cases_sort_by_onset_then_case_id():\n    events = [\n        event(\"B\", onset=\"2024-02-01T00:00:00Z\"),\n        event(\"C\", onset=\"2024-01-31T23:00:00Z\"),\n        event(\"A\", onset=\"2024-02-01T00:00:00Z\"),\n    ]\n\n    cases = triage_events(events, now=datetime(2024, 2, 1, tzinfo=timezone.utc))\n    assert [case[\"case_id\"] for case in cases] == [\"C\", \"A\", \"B\"]\n\n\ndef test_duplicate_ids_and_missing_roots_are_rejected():\n    with pytest.raises(ValueError, match=\"DUPLICATE_EVENT_ID\"):\n        triage_events(\n            [event(\"E1\"), event(\"E1\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MISSING_ROOT\"):\n        triage_events(\n            [event(\"E2\", follow_up_of=\"absent\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_cycles_and_mixed_case_fields_are_rejected():\n    with pytest.raises(ValueError, match=\"FOLLOW_UP_CYCLE\"):\n        triage_events(\n            [event(\"A\", follow_up_of=\"B\"), event(\"B\", follow_up_of=\"A\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MIXED_CASE\"):\n        triage_events(\n            [event(\"A\"), event(\"B\", follow_up_of=\"A\", event_code=\"OTHER\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_naive_now_and_onset_are_rejected():\n    with pytest.raises(ValueError, match=\"INVALID_NOW\"):\n        triage_events"
+  ]
+ },
+ {
+  "call": 7,
+  "t": 280.85,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_b4a655ec29a2549b83f579cd732dda3e",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"    assert events == original\\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\\\"overdue\\\"]\\n\\n\\ndef test_cases_sort_by_onset_then_case_id():\\n    events = [\\n        event(\\\"B\\\", onset=\\\"2024-02-01T00:00:00Z\\\"),\\n        event(\\\"C\\\", onset=\\\"2024-01-31T23:00:00Z\\\"),\\n        event(\\\"A\\\", onset=\\\"2024-02-01T00:00:00Z\\\"),\\n    ]\",\"new_string\":\"    for order in permutations(events):\\n        assert triage_events(iter(order), now=deadline) == expected\\n    assert triage_events(events, now=deadline - deadline.resolution) == expected\\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\\\"overdue\\\"] is True\\n    assert events == original\\n\\n\\n@pytest.mark.parametrize(\\n    (\\\"initial\\\", \\\"follow_up\\\", \\\"highest\\\", \\\"due_date\\\"),\\n    [\\n        (\\\"other\\\", \\\"other\\\", \\\"other\\\", \\\"2024-02-09\\\"),\\n        (\\\"other\\\", \\\"hospitalization\\\", \\\"hospitalization\\\", \\\"2024-01-25\\\"),\\n        (\\\"life_threatening\\\", \\\"hospitalization\\\", \\\"life_threatening\\\", \\\"2024-01-17\\\"),\\n        (\\\"life_threatening\\\", \\\"fatal\\\", \\\"fatal\\\", \\\"2024-01-17\\\"),\\n    ],\\n)\\ndef test_highest_seriousness_sets_deadline_from_earliest_onset(\\n    initial, follow_up, highest, due_date\\n):\\n    events = [\\n        event(\\\"R\\\", seriousness=initial),\\n        event(\\\"F\\\", follow_up_of=\\\"R\\\", seriousness=follow_up, onset=\\\"2024-01-20T12:00:00Z\\\"),\\n    ]\\n    [case] = triage_events(events, now=datetime(2024, 1, 21, tzinfo=timezone.utc))\\n\\n    assert case[\\\"seriousness\\\"] == highest\\n    assert case[\\\"report_by\\\"] == f\\\"{due_date}T08:00:00Z\\\"\\n    assert case[\\\"uncertain\\\"] is False\\n\\n\\ndef test_cases_sort_by_onset_then_case_id():\\n    events = [\\n        event(\\\"B\\\", onset=\\\"2024-02-01T00:00:00Z\\\"),\\n        event(\\\"C\\\", onset=\\\"2024-02-01T01:00:00+02:00\\\"),\\n        event(\\\"A\\\", onset=\\\"2024-01-31T19:00:00-05:00\\\"),\\n    ]\"}"
+   }
+  ],
+  "usage": {
+   "input": 9035,
+   "output": 2778,
+   "reasoning": 2149,
+   "cache_read": 6633,
+   "cache_write": 2400
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 8,
+  "t": 300.04,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_23b91f8da50c554bb3a159eb0b111590",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\"}"
+   },
+   {
+    "id": "call_c76de0e8a6a258b189af6967d426cf81",
+    "name": "run_tests",
+    "arguments": "{\"args\":\"tests/test_safety.py -q\"}"
+   }
+  ],
+  "usage": {
+   "input": 9680,
+   "output": 912,
+   "reasoning": 853,
+   "cache_read": 9033,
+   "cache_write": 645
+  },
+  "finish_reason": "completed",
+  "results": [
+   "from copy import deepcopy\nfrom datetime import datetime, timezone\nfrom itertools import permutations\n\nimport pytest\n\nfrom trialops.safety import triage_events\n\n\ndef event(event_id, **changes):\n    value = {\n        \"event_id\": event_id,\n        \"subject_pseudonym\": \"subject-001\",\n        \"event_code\": \"SYNTH-01\",\n        \"onset\": \"2024-01-10T10:00:00+02:00\",\n        \"seriousness\": \"other\",\n        \"source\": \"site-b\",\n    }\n    value.update(changes)\n    return value\n\n\ndef test_chained_followups_merge_offsets_sources_and_seriousness():\n    events = [\n        event(\n            \"E2\",\n            follow_up_of=\"E1\",\n            onset=\"2024-01-09T23:30:00-05:00\",\n            seriousness=\"hospitalization\",\n            source=\"site-a\",\n            uncertain=True,\n        ),\n        event(\"E3\", follow_up_of=\"E2\", onset=\"2024-01-11T00:00:00Z\", seriousness=\"fatal\"),\n        event(\"E1\"),\n    ]\n    original = deepcopy(events)\n    deadline = datetime.fromisoformat(\"2024-01-17T10:00:00+05:30\")\n\n    expected = [\n        {\n            \"case_id\": \"E1\",\n            \"subject_pseudonym\": \"subject-001\",\n            \"event_code\": \"SYNTH-01\",\n            \"onset\": \"2024-01-10T04:30:00Z\",\n            \"seriousness\": \"fatal\",\n            \"report_by\": \"2024-01-17T04:30:00Z\",\n            \"sources\": [\"site-a\", \"site-b\"],\n            \"event_ids\": [\"E1\", \"E2\", \"E3\"],\n            \"uncertain\": True,\n            \"overdue\": False,\n        }\n    ]\n    for order in permutations(events):\n        assert triage_events(iter(order), now=deadline) == expected\n    assert triage_events(events, now=deadline - deadline.resolution) == expected\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\"overdue\"] is True\n    assert events == original\n\n\n@pytest.mark.parametrize(\n    (\"initial\", \"follow_up\", \"highest\", \"due_date\"),\n    [\n        (\"other\", \"other\", \"other\", \"2024-02-09\"),\n        (\"other\", \"hospitalization\", \"hospitalization\", \"2024-01-25\"),\n        (\"life_threatening\", \"hospitalization\", \"life_threatening\", \"2024-01-17\"),\n        (\"life_threatening\", \"fatal\", \"fatal\", \"2024-01-17\"),\n    ],\n)\ndef test_highest_seriousness_sets_deadline_from_earliest_onset(\n    initial, follow_up, highest, due_date\n):\n    events = [\n        event(\"R\", seriousness=initial),\n        event(\"F\", follow_up_of=\"R\", seriousness=follow_up, onset=\"2024-01-20T12:00:00Z\"),\n    ]\n    [case] = triage_events(events, now=datetime(2024, 1, 21, tzinfo=timezone.utc))\n\n    assert case[\"seriousness\"] == highest\n    assert case[\"report_by\"] == f\"{due_date}T08:00:00Z\"\n    assert case[\"uncertain\"] is False\n\n\ndef test_cases_sort_by_onset_then_case_id():\n    events = [\n        event(\"B\", onset=\"2024-02-01T00:00:00Z\"),\n        event(\"C\", onset=\"2024-02-01T01:00:00+02:00\"),\n        event(\"A\", onset=\"2024-01-31T19:00:00-05:00\"),\n    ]\n\n    cases = triage_events(events, now=datetime(2024, 2, 1, tzinfo=timezone.utc))\n    assert [case[\"case_id\"] for case in cases] == [\"C\", \"A\", \"B\"]\n\n\ndef test_duplicate_ids_and_missing",
+   "exit code 0\n.........                                                                [100%]\n"
+  ]
+ },
+ {
+  "call": 9,
+  "t": 346.57,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_ce0dfa4305f05725914ddfdbf0b71413",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"        event(\\\"E3\\\", follow_up_of=\\\"E2\\\", onset=\\\"2024-01-11T00:00:00Z\\\", seriousness=\\\"fatal\\\"),\\n        event(\\\"E1\\\"),\",\"new_string\":\"        event(\\\"E3\\\", follow_up_of=\\\"E2\\\", onset=\\\"2024-01-11T00:00:00Z\\\", seriousness=\\\"fatal\\\"),\\n        event(\\\"E0\\\", follow_up_of=\\\"E2\\\", source=\\\"site-c\\\"),\\n        event(\\\"E1\\\"),\"}"
+   }
+  ],
+  "usage": {
+   "input": 10993,
+   "output": 3011,
+   "reasoning": 2873,
+   "cache_read": 9678,
+   "cache_write": 1313
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 10,
+  "t": 353.59,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_80563d8b83125e19b9235c5da113c9b8",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"            \\\"sources\\\": [\\\"site-a\\\", \\\"site-b\\\"],\\n            \\\"event_ids\\\": [\\\"E1\\\", \\\"E2\\\", \\\"E3\\\"],\",\"new_string\":\"            \\\"sources\\\": [\\\"site-a\\\", \\\"site-b\\\", \\\"site-c\\\"],\\n            \\\"event_ids\\\": [\\\"E0\\\", \\\"E1\\\", \\\"E2\\\", \\\"E3\\\"],\"}"
+   }
+  ],
+  "usage": {
+   "input": 11147,
+   "output": 107,
+   "reasoning": 0,
+   "cache_read": 10991,
+   "cache_write": 154
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 11,
+  "t": 407.23,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f27959e06c245ccd8cd43a6781e84efb",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"def test_naive_now_and_onset_are_rejected():\",\"new_string\":\"@pytest.mark.parametrize(\\n    (\\\"changes\\\", \\\"code\\\"),\\n    [\\n        ({\\\"follow_up_of\\\": \\\" \\\"}, \\\"INVALID_FOLLOW_UP_OF\\\"),\\n        ({\\\"follow_up_of\\\": \\\"A\\\"}, \\\"FOLLOW_UP_CYCLE\\\"),\\n        ({\\\"subject_pseudonym\\\": \\\"subject-002\\\"}, \\\"MIXED_CASE\\\"),\\n        ({\\\"seriousness\\\": \\\"unknown\\\"}, \\\"INVALID_SERIOUSNESS\\\"),\\n        ({\\\"uncertain\\\": 1}, \\\"INVALID_UNCERTAIN\\\"),\\n    ],\\n)\\ndef test_invalid_chain_error_codes_are_order_independent(changes, code):\\n    events = [event(\\\"A\\\", **changes), event(\\\"B\\\", follow_up_of=\\\"A\\\")]\\n    now = datetime(2024, 1, 1, tzinfo=timezone.utc)\\n    for order in permutations(events):\\n        with pytest.raises(ValueError, match=f\\\"^{code}$\\\"):\\n            triage_events(order, now=now)\\n\\n\\ndef test_naive_now_and_onset_are_rejected():\"}"
+   }
+  ],
+  "usage": {
+   "input": 11272,
+   "output": 3882,
+   "reasoning": 3600,
+   "cache_read": 11145,
+   "cache_write": 125
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 12,
+  "t": 413.18,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_a06cd1bcb2405232bbb0e7d2927b0482",
+    "name": "run_tests",
+    "arguments": "{}"
+   },
+   {
+    "id": "call_a806f5722efc5a7ab0e06071c9f502a2",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\"}"
+   }
+  ],
+  "usage": {
+   "input": 11570,
+   "output": 48,
+   "reasoning": 0,
+   "cache_read": 11270,
+   "cache_write": 298
+  },
+  "finish_reason": "completed",
+  "results": [
+   "exit code 0\n........................................................                 [100%]\n56 passed in 0.04s\n",
+   "from copy import deepcopy\nfrom datetime import datetime, timezone\nfrom itertools import permutations\n\nimport pytest\n\nfrom trialops.safety import triage_events\n\n\ndef event(event_id, **changes):\n    value = {\n        \"event_id\": event_id,\n        \"subject_pseudonym\": \"subject-001\",\n        \"event_code\": \"SYNTH-01\",\n        \"onset\": \"2024-01-10T10:00:00+02:00\",\n        \"seriousness\": \"other\",\n        \"source\": \"site-b\",\n    }\n    value.update(changes)\n    return value\n\n\ndef test_chained_followups_merge_offsets_sources_and_seriousness():\n    events = [\n        event(\n            \"E2\",\n            follow_up_of=\"E1\",\n            onset=\"2024-01-09T23:30:00-05:00\",\n            seriousness=\"hospitalization\",\n            source=\"site-a\",\n            uncertain=True,\n        ),\n        event(\"E3\", follow_up_of=\"E2\", onset=\"2024-01-11T00:00:00Z\", seriousness=\"fatal\"),\n        event(\"E0\", follow_up_of=\"E2\", source=\"site-c\"),\n        event(\"E1\"),\n    ]\n    original = deepcopy(events)\n    deadline = datetime.fromisoformat(\"2024-01-17T10:00:00+05:30\")\n\n    expected = [\n        {\n            \"case_id\": \"E1\",\n            \"subject_pseudonym\": \"subject-001\",\n            \"event_code\": \"SYNTH-01\",\n            \"onset\": \"2024-01-10T04:30:00Z\",\n            \"seriousness\": \"fatal\",\n            \"report_by\": \"2024-01-17T04:30:00Z\",\n            \"sources\": [\"site-a\", \"site-b\", \"site-c\"],\n            \"event_ids\": [\"E0\", \"E1\", \"E2\", \"E3\"],\n            \"uncertain\": True,\n            \"overdue\": False,\n        }\n    ]\n    for order in permutations(events):\n        assert triage_events(iter(order), now=deadline) == expected\n    assert triage_events(events, now=deadline - deadline.resolution) == expected\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\"overdue\"] is True\n    assert events == original\n\n\n@pytest.mark.parametrize(\n    (\"initial\", \"follow_up\", \"highest\", \"due_date\"),\n    [\n        (\"other\", \"other\", \"other\", \"2024-02-09\"),\n        (\"other\", \"hospitalization\", \"hospitalization\", \"2024-01-25\"),\n        (\"life_threatening\", \"hospitalization\", \"life_threatening\", \"2024-01-17\"),\n        (\"life_threatening\", \"fatal\", \"fatal\", \"2024-01-17\"),\n    ],\n)\ndef test_highest_seriousness_sets_deadline_from_earliest_onset(\n    initial, follow_up, highest, due_date\n):\n    events = [\n        event(\"R\", seriousness=initial),\n        event(\"F\", follow_up_of=\"R\", seriousness=follow_up, onset=\"2024-01-20T12:00:00Z\"),\n    ]\n    [case] = triage_events(events, now=datetime(2024, 1, 21, tzinfo=timezone.utc))\n\n    assert case[\"seriousness\"] == highest\n    assert case[\"report_by\"] == f\"{due_date}T08:00:00Z\"\n    assert case[\"uncertain\"] is False\n\n\ndef test_cases_sort_by_onset_then_case_id():\n    events = [\n        event(\"B\", onset=\"2024-02-01T00:00:00Z\"),\n        event(\"C\", onset=\"2024-02-01T01:00:00+02:00\"),\n        event(\"A\", onset=\"2024-01-31T19:00:00-05:00\"),\n    ]\n\n    cases = triage_events(events, now=datetime(2024, 2, 1, tzinfo=timezone.utc))\n    assert [case[\"case_id\"] f"
+  ]
+ },
+ {
+  "call": 13,
+  "t": 424.81,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_97949e4c755a50f59a5cfa398dfaca19",
+    "name": "finish",
+    "arguments": "{\"summary\":\"Simplified follow-up root resolution in triage_events and expanded tests for input order, UTC offsets, seriousness precedence, deadlines, strict overdue boundaries, and stable validation errors. All 56 tests pass.\"}"
+   }
+  ],
+  "usage": {
+   "input": 13096,
+   "output": 416,
+   "reasoning": 359,
+   "cache_read": 11568,
+   "cache_write": 1526
+  },
+  "finish_reason": "completed",
+  "results": [
+   "ok"
+  ]
+ }
+]

@@ -1,0 +1,171 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_eligibility.py b/tests/test_eligibility.py
+--- a/tests/test_eligibility.py	2026-11-13 14:56:26
++++ b/tests/test_eligibility.py	2026-12-14 11:29:57
+@@ -11,8 +11,8 @@
+         "max_age": 30,
+         "required_consent_version": "v2",
+         "consent_valid_from": "2024-01-01",
+-        "labs": {"A": [1, 3], "Z": [10, 20]},
+-        "exclusions": ["DO_NOT_ENROLL", "PRIOR"],
++        "labs": {"Z": [10, 20], "A": [1, 3]},
++        "exclusions": ["PRIOR", "DO_NOT_ENROLL"],
+     }
+ 
+ 
+@@ -28,6 +28,7 @@
+ def test_same_day_consent_and_inclusive_age_and_lab_boundaries():
+     protocol = make_protocol()
+     protocol["min_age"] = protocol["max_age"] = 24
++    protocol["consent_valid_from"] = "2024-06-15"
+     subject = make_subject()
+     subject["labs"] = {"A": 1, "Z": 20}
+ 
+@@ -44,7 +45,7 @@
+     subject.update(
+         birth_date="1970-01-01",
+         consents=[{"version": "v1", "signed_on": "2023-12-31"}],
+-        flags=["PRIOR", "DO_NOT_ENROLL"],
++        flags=["DO_NOT_ENROLL", "UNRELATED", "PRIOR"],
+         labs={"Z": 21, "A": 0},
+     )
+ 
+@@ -56,8 +57,8 @@
+             "CONSENT_MISSING",
+             "CONSENT_VERSION",
+             "AGE_ABOVE_MAX",
+-            "EXCLUSION_DO_NOT_ENROLL",
+             "EXCLUSION_PRIOR",
++            "EXCLUSION_DO_NOT_ENROLL",
+             "LAB_A_LOW",
+             "LAB_Z_HIGH",
+         ],
+@@ -65,7 +66,16 @@
+     }
+ 
+ 
+-def test_leap_day_birthday_is_computed_on_the_evaluation_date():
++@pytest.mark.parametrize(
++    ("on", "expected_reasons"),
++    [
++        (date(2024, 2, 28), ["AGE_BELOW_MIN"]),
++        (date(2024, 2, 29), []),
++        (date(2025, 2, 28), []),
++        (date(2025, 3, 1), ["AGE_ABOVE_MAX"]),
++    ],
++)
++def test_leap_day_birthday_is_computed_on_the_evaluation_date(on, expected_reasons):
+     protocol = make_protocol()
+     protocol.update(min_age=24, max_age=24, labs={}, exclusions=[])
+     subject = make_subject()
+@@ -75,16 +85,34 @@
+         labs={},
+     )
+ 
+-    before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))
+-    on_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))
++    result = evaluate_subject(subject, protocol, on)
++    assert result["reasons"] == expected_reasons
++    assert result["eligible"] == (not expected_reasons)
+ 
+-    assert before_birthday["reasons"] == ["AGE_BELOW_MIN"]
+-    assert on_birthday["eligible"] is True
+ 
++@pytest.mark.parametrize(
++    ("consents", "expected_version"),
++    [
++        ([], None),
++        ([{"version": "v1", "signed_on": "2024-06-16"}], None),
++        ([{"version": "v2", "signed_on": "2023-12-31"}], "v2"),
++    ],
++)
++def test_missing_future_or_retired_consent(consents, expected_version):
++    subject = make_subject()
++    subject["consents"] = consents
+ 
++    assert evaluate_subject(subject, make_protocol(), date(2024, 6, 15)) == {
++        "eligible": False,
++        "reasons": ["CONSENT_MISSING"],
++        "consent_version": expected_version,
++    }
++
++
+ def test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():
+     subject = make_subject()
+     subject["consents"] = [
++        {"version": "v2", "signed_on": "2024-01-15"},
+         {"version": "v9", "signed_on": "2025-01-01"},
+         {"version": "v1", "signed_on": "2024-02-01"},
+         {"version": "v2", "signed_on": "2024-01-01"},
+@@ -94,6 +122,21 @@
+ 
+     assert result["consent_version"] == "v1"
+     assert result["reasons"] == ["CONSENT_VERSION"]
++
++
++@pytest.mark.parametrize(
++    ("entry", "field"),
++    [
++        ({"signed_on": "2024-06-14"}, "version"),
++        ({"version": "v2"}, "signed_on"),
++        ({"version": "v2", "signed_on": "2024-06-14T12:00:00"}, "signed_on"),
++    ],
++)
++def test_malformed_consent_is_not_skipped_after_same_day_match(entry, field):
++    subject = make_subject()
++    subject["consents"].append(entry)
++    with pytest.raises(ValueError, match=field):
++        evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
+ 
+ 
+ def test_malformed_required_fields_raise_field_naming_value_errors():
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/eligibility.py b/trialops/eligibility.py
+--- a/trialops/eligibility.py	2026-11-13 14:50:07
++++ b/trialops/eligibility.py	2026-12-14 11:27:02
+@@ -103,7 +103,8 @@
+ 
+     if not isinstance(consents, list):
+         raise ValueError("subject.consents must be a list")
+-    parsed_consents: list[tuple[date, str]] = []
++    latest_signed_on: date | None = None
++    consent_version: str | None = None
+     for consent in consents:
+         consent = _mapping(consent, "subject.consents entry")
+         version = _string(
+@@ -114,7 +115,11 @@
+             _value(consent, "signed_on", "subject.consents entry"),
+             "subject.consents.signed_on",
+         )
+-        parsed_consents.append((signed_on, version))
++        if signed_on <= on and (
++            latest_signed_on is None or signed_on >= latest_signed_on
++        ):
++            latest_signed_on = signed_on
++            consent_version = version
+ 
+     for name, value in subject_labs.items():
+         _string(name, "subject.labs name")
+@@ -133,15 +138,10 @@
+             raise ValueError(f"missing required field subject.labs.{name}")
+         lab_ranges[name] = (low, high)
+ 
+-    selected: tuple[date, str] | None = None
+-    for signed_on, version in parsed_consents:
+-        if signed_on <= on and (selected is None or signed_on >= selected[0]):
+-            selected = (signed_on, version)
+-
+     reasons: list[str] = []
+-    if selected is None or selected[0] < consent_valid_from:
++    if latest_signed_on is None or latest_signed_on < consent_valid_from:
+         reasons.append("CONSENT_MISSING")
+-    if selected is not None and selected[1] != required_version:
++    if consent_version is not None and consent_version != required_version:
+         reasons.append("CONSENT_VERSION")
+ 
+     age = _age(birth_date, on)
+@@ -165,5 +165,5 @@
+     return {
+         "eligible": not reasons,
+         "reasons": reasons,
+-        "consent_version": selected[1] if selected is not None else None,
++        "consent_version": consent_version,
+     }

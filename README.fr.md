@@ -37,8 +37,21 @@ avec l'effort low (0,4016 $)**. Ces exécutions ne modifient pas non plus les
 tableaux historiques. Voir le [rapport effort max](out-glm54/REPORT.md), le
 [rapport effort low](out-glm54-low/REPORT.md), le
 [protocole](out-glm54/PROTOCOL.md) enregistré au préalable et le
-[guide d'intégration](docs/GLM54.md). Une nouvelle matrice par défaut à six
-modèles comprend **108 exécutions : 6 travaux × 6 modèles × 3 répétitions**.
+[guide d'intégration](docs/GLM54.md).
+
+GPT-6.3 Astra a été mesuré séparément le 2026-12-14 en trois sessions isolées de
+18 exécutions via l'API Responses de Bedrock : **18/18 avec l'effort de
+raisonnement medium, valeur par défaut de Bedrock et mesure de référence
+(2,3099 $)**, **18/18 avec l'effort low (1,4836 $)** et **18/18 avec l'effort
+max (28,1786 $)**. Ces exécutions ne modifient pas non plus les tableaux
+historiques. Voir le [rapport effort medium](out-gpt63/REPORT.md), le
+[rapport effort low](out-gpt63-low/REPORT.md), le
+[rapport effort max](out-gpt63-max/REPORT.md), le
+[protocole](out-gpt63/PROTOCOL.md) enregistré au préalable et le
+[guide d'intégration](docs/GPT63.md). Une nouvelle matrice par défaut sur les dix
+étiquettes configurées (sept modèles, dont deux à plusieurs efforts de
+raisonnement) comprend **180 exécutions : 6 travaux × 10 étiquettes × 3
+répétitions**.
 
 | Modèle | ID modèle Bedrock | API | Route et tarif Standard par million de jetons |
 |---|---|---|---|
@@ -46,6 +59,7 @@ modèles comprend **108 exécutions : 6 travaux × 6 modèles × 3 répétitions
 | GLM 5.3 | `us.zai.glm-5.3` | Chat Completions compatible OpenAI via proxy SigV4 local | US CRIS · 1,848 $ / 5,808 $ / 0,3432 $ |
 | GLM 5.4 | `global.zai.glm-5.4` | Chat Completions compatible OpenAI via proxy SigV4 local | Global CRIS · 1,40 $ entrée / 4,40 $ sortie / 0,26 $ lecture cache / 1,75 $ écriture cache (30 min) |
 | Amazon Ergo-1.0 | `global.amazon.ergo-1.0` | Chat Completions compatible OpenAI via proxy SigV4 local | Global CRIS · 1 $ entrée / 3 $ sortie / 0,03 $ lecture cache / 1,25 $ écriture cache (30 min) |
+| GPT-6.3 Astra | `global.openai.gpt-6.3-astra` | API Responses d'OpenAI via proxy SigV4 local (`ResponsesAdapter`) | Global CRIS · 8 $ entrée / 40 $ sortie / 0,40 $ lecture cache / 10 $ écriture cache (30 min) |
 | Claude Opus 5.5 | `us.anthropic.claude-opus-5-5` | Bedrock Converse via `ConverseAdapter` | US CRIS · 4,40 $ / 22 $ / 0,22 $ (tarif Global : 4 $ / 20 $ / 0,20 $) |
 | Claude Fable 5.2 | `global.anthropic.claude-fable-5-2` | Bedrock Converse via `ConverseAdapter` | Global CRIS · 8 $ / 40 $ / 0,20 $ |
 
@@ -129,7 +143,55 @@ les jetons rapportés par Bedrock × le tarif public, pas une facture AWS. Voir
 [`out-glm54-low/REPORT.md`](out-glm54-low/REPORT.md) et
 [docs/GLM54.md](docs/GLM54.md).
 
-## Vue en cinq dimensions (198 exécutions : 36 par modèle historique + 18 Ergo + 18 GLM 5.4 max + 18 GLM 5.4 low)
+## Mesure de GPT-6.3 Astra (isolée, 2026-12-14)
+
+GPT-6.3 Astra a utilisé `global.openai.gpt-6.3-astra` (Global CRIS) avec les
+mêmes invites, outils, limites, départ et notation, en trois sessions exécutées
+l'une après l'autre selon un [protocole](out-gpt63/PROTOCOL.md) rédigé avant la
+première exécution : `gpt-6.3-astra-low` avec `reasoning.effort="low"`,
+`gpt-6.3-astra` avec `"medium"` (valeur par défaut de Bedrock, mesure de
+référence) et `gpt-6.3-astra-max` avec `"max"`. Il passe par l'API Responses
+d'OpenAI, car la surface Chat Completions de Bedrock refuse les outils de
+fonction pour ce modèle (journal brut des sondes :
+[`out-gpt63/probes.jsonl`](out-gpt63/probes.jsonl)). Aucune erreur API, aucun
+appel malformé et aucune réponse incomplète dans les trois.
+
+| Travail | Réussite low · medium · max | Tests cachés réussis / exécutés (chaque réglage) |
+|---|---:|---:|
+| t1-eligibility | 3/3 · 3/3 · 3/3 | 57/57 |
+| t2-privacy | 3/3 · 3/3 · 3/3 | 99/99 |
+| t3-audit | 3/3 · 3/3 · 3/3 | 171/171 |
+| t4-scheduling | 3/3 · 3/3 · 3/3 | 78/78 |
+| t5-safety | 3/3 · 3/3 · 3/3 | 45/45 |
+| t6-governance | 3/3 · 3/3 · 3/3 | 135/135 |
+| **Total** | **18/18 · 18/18 · 18/18** | **585/585** |
+| Appels / durée médians | 7,0 / 53,9 s · 7,5 / 59,5 s · 18,0 / 491,9 s | |
+| Arrêts | 18 `finish` pour chaque réglage | |
+| Coût · coût/réussite | 1,4836 $ · 0,0824 $ / 2,3099 $ · 0,1283 $ / 28,1786 $ · 1,5655 $ | |
+| Part de raisonnement dans la sortie | 0 % · 3,1 % · 90,9 % | |
+
+Aucune exécution n'a échoué, quel que soit le réglage. Avec low et medium, les
+tests visibles ont été lancés exactement une fois par exécution, après les
+modifications, et étaient verts à chaque fois ; avec max, 2 à 6 fois par
+exécution (3,5 en moyenne), en commençant par une référence verte avant toute
+modification, les appels supplémentaires servant à lire, à modifier par petites
+étapes et à ajouter des tests — pour 12,2× le coût de medium et 8,27× sa durée
+médiane, pour le même 18/18. La plus grande entrée d'un appel était de 27 745
+jetons, très en dessous du seuil de contexte long de 272K jetons. Réserves : une
+session de 18 exécutions par réglage contre 36 exécutions par modèle
+historique ; une date et une surface API différentes (Responses, contre Chat
+Completions pour Kimi/GLM/Ergo et Converse pour les Claude) ; le raisonnement
+n'est jamais rejoué, pour aucun modèle, un handicap connu au regard de la
+recommandation d'OpenAI ; le cache de prompt implicite d'Astra a lu 82,48 % de
+l'entrée de medium depuis le cache, alors que les exécutions Claude n'en
+utilisaient aucun — sans cache, medium coûterait 6,3287 $ (0,3516 $ par
+réussite) ; les coûts sont les jetons rapportés par Bedrock × le tarif public,
+pas une facture AWS. Voir [`out-gpt63/REPORT.md`](out-gpt63/REPORT.md),
+[`out-gpt63-low/REPORT.md`](out-gpt63-low/REPORT.md),
+[`out-gpt63-max/REPORT.md`](out-gpt63-max/REPORT.md) et
+[docs/GPT63.md](docs/GPT63.md).
+
+## Vue en cinq dimensions (252 exécutions : 36 par modèle historique + 18 Ergo + 18 par réglage de GLM 5.4 + 18 par réglage de GPT-6.3 Astra)
 
 | Modèle | Exactitude du code | Exigences | Intégration | Efficacité d'appels | Discipline de livraison |
 |---|---|---|---|---|---|
@@ -138,19 +200,22 @@ les jetons rapportés par Bedrock × le tarif public, pas une facture AWS. Voir
 | GLM 5.4 (max) | 526/529 (99,4 %) | 17/18 | 11/12 | 29,0 appels · 9/18 finish | 8/18 |
 | GLM 5.4 (low) | 577/585 (98,6 %) | 13/18 | 6/12 | 6,0 appels · 18/18 finish | 18/18 |
 | Amazon Ergo-1.0 | 500/500 (100 %) | 15/18 | 9/12 | 16,0 appels · 14/18 finish | 14/18 |
+| GPT-6.3 Astra (low) | 585/585 (100 %) | 18/18 | 12/12 | 7,0 appels · 18/18 finish | 18/18 |
+| GPT-6.3 Astra (medium) | 585/585 (100 %) | 18/18 | 12/12 | 7,5 appels · 18/18 finish | 18/18 |
+| GPT-6.3 Astra (max) | 585/585 (100 %) | 18/18 | 12/12 | 18,0 appels · 18/18 finish | 18/18 |
 | Claude Opus 5.5 | 946/946 (100 %) | 30/36 | 17/24 | 6,0 appels · 36/36 finish | 35/36 |
 | Claude Fable 5.2 | 1170/1170 (100 %) | 36/36 | 24/24 | 5,0 appels · 36/36 finish | 36/36 |
 
-Les scores d'Ergo et de chaque réglage de GLM 5.4 proviennent d'une session de
-18 exécutions ; les autres modèles en ont 36 chacun. Comparer les taux normalisés
-en tenant compte de cette différence.
+Les scores d'Ergo, de chaque réglage de GLM 5.4 et de chaque réglage de GPT-6.3
+Astra proviennent d'une session de 18 exécutions ; les autres modèles en ont 36
+chacun. Comparer les taux normalisés en tenant compte de cette différence.
 
-![Radar en cinq dimensions comparant sept modèles, dont GLM 5.4 avec les efforts max et low](docs/assets/five-dimensions-radar.fr.png)
+![Radar en cinq dimensions comparant dix modèles, dont GLM 5.4 avec les efforts max et low et GPT-6.3 Astra avec les efforts low, medium et max](docs/assets/five-dimensions-radar.fr.png)
 
 Pour le radar, l'efficacité est normalisée par
 `50 × (1 − appels médians / 30) + 50 × (finish naturels / exécutions mesurées)` ;
 le dénominateur est 36 pour les modèles historiques et 18 pour Ergo et pour
-chaque réglage de GLM 5.4. Les autres
+chaque réglage de GLM 5.4 et de GPT-6.3 Astra. Les autres
 axes affichent leurs pourcentages mesurés. [PNG](docs/assets/five-dimensions-radar.fr.png) ·
 [données](docs/assets/five-dimensions-radar.json) ·
 [générateur](harness/radar_chart_mpl.py).
@@ -182,7 +247,13 @@ format/API). Tableaux détaillés par travail :
   Avec l'effort low, le profil s'inverse : efficacité 90,0 et discipline 100,0,
   intégration 50,0, pour 0,0335 $ par réussite — le coût/réussite le plus bas
   mesuré, sur une seule session de 18 exécutions.
-- Fable domine les cinq dimensions (meilleure efficacité composite : 91,7), au prix de 5,4× la dépense de Kimi
+- GPT-6.3 Astra égale le 100,0 de Fable en exactitude, exigences, intégration et
+  discipline à chaque effort ; son efficacité est de 88,3 (low), 87,5 (medium) et
+  70,0 (max, 18 appels médians), contre 91,7 pour Fable. Medium coûte 0,1283 $
+  par réussite avec le cache implicite (0,3516 $ sans cache), contre 1,109 $ pour
+  Fable dans la session en direct, qui n'utilisait aucun cache ; chaque réglage
+  d'Astra provient d'une seule session de 18 exécutions.
+- Fable domine ou partage la tête sur les cinq dimensions (meilleure efficacité composite : 91,7), au prix de 5,4× la dépense de Kimi
   (39,96 $ vs 7,46 $).
 
 ## Structure du dépôt
@@ -199,8 +270,13 @@ out-live/       résultats de la ré-exécution (2026-11-14, 72 exécutions) + R
 out-ergo/       matrice Ergo isolée (2026-12-03, 18 exécutions) + REPORT.md
 out-glm54/      session GLM 5.4 isolée, effort max (2026-12-12, 18 exécutions) + PROTOCOL.md, REPORT.md
 out-glm54-low/  session GLM 5.4 isolée, effort low (2026-12-12, 18 exécutions) + REPORT.md
+out-gpt63-low/  session GPT-6.3 Astra isolée, effort low (2026-12-14, 18 exécutions) + REPORT.md
+out-gpt63/      session GPT-6.3 Astra isolée, effort medium (2026-12-14, 18 exécutions) + PROTOCOL.md, probes.jsonl, REPORT.md
+out-gpt63-max/  session GPT-6.3 Astra isolée, effort max (2026-12-14, 18 exécutions) + REPORT.md
+out-gpt63-smoke/ exécutions de fumée GPT-6.3 Astra (t1 r1 par effort, avec out-gpt63-low-smoke/, out-gpt63-max-smoke/), exclues de toute métrique
 out-with-ergo/  jeu combiné pour tableau de bord à cinq modèles (90 exécutions)
 out-with-glm54/ jeu combiné à sept colonnes : out-with-ergo + les deux sessions GLM 5.4 (126 exécutions) + REPORT.md
+out-with-gpt63/ jeu combiné à dix colonnes : out-with-glm54 + les trois sessions GPT-6.3 Astra (180 exécutions) + REPORT.md
 out-opus-us/    ensemble de remplacement Opus US-CRIS cité par la matrice officielle
 out-smoke/      session de fumée d'origine ; out-smoke-v2/ exécution de validation
 docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
@@ -215,8 +291,10 @@ docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
 | Dernier rapport de mesure | [out-live/REPORT.md](out-live/REPORT.md) | — | — |
 | Intégration Amazon Ergo (configuration + nouvelles exécutions) | [docs/ERGO.md](docs/ERGO.md) | — | — |
 | Intégration GLM 5.4 (configuration + nouvelles exécutions) | [docs/GLM54.md](docs/GLM54.md) | — | — |
+| Intégration GPT-6.3 Astra (configuration + nouvelles exécutions) | [docs/GPT63.md](docs/GPT63.md) | — | — |
 | Rapport de mesure Amazon Ergo, 2026-12-03 | [out-ergo/REPORT.md](out-ergo/REPORT.md) | — | — |
 | Rapports de mesure GLM 5.4, 2026-12-12 (max · low) | [out-glm54/REPORT.md](out-glm54/REPORT.md) · [out-glm54-low/REPORT.md](out-glm54-low/REPORT.md) | — | — |
+| Rapports de mesure GPT-6.3 Astra, 2026-12-14 (low · medium · max) | [out-gpt63-low/REPORT.md](out-gpt63-low/REPORT.md) · [out-gpt63/REPORT.md](out-gpt63/REPORT.md) · [out-gpt63-max/REPORT.md](out-gpt63-max/REPORT.md) | — | — |
 
 ## Démarrage rapide
 
@@ -224,14 +302,15 @@ docs/           USERGUIDE et TESTDESIGN en anglais, chinois et français
 cd demo  # racine de ce dépôt
 uv venv /tmp/p117/venv --python 3.11
 uv pip install --python /tmp/p117/venv/bin/python httpx boto3 pytest "tzdata==2025.2"
-# Proxy SigV4 pour les modèles compatibles OpenAI (Kimi/GLM/Ergo) :
+# Proxy SigV4 pour les modèles servis sur les surfaces OpenAI de Bedrock
+# (Kimi/GLM/Ergo : Chat Completions ; GPT-6.3 Astra : API Responses) :
 k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --port 8787 \
   --model us.moonshotai.kimi-k3 &
 
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1     # fumée : une exécution, ≈ 0,10–0,40 $
 python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # suivre en direct
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # matrice actuelle à six modèles (108)
+/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # dix étiquettes, matrice de 180
 /tmp/p117/venv/bin/python harness/summarize.py                # agréger les résultats
 ```
 
@@ -240,7 +319,7 @@ Prérequis complets (profil AWS, accès aux modèles Bedrock, proxy) et dépanna
 
 ## Tableau de bord en temps réel
 
-![Tableau de bord à sept colonnes avec Amazon Ergo et GLM 5.4 en efforts max et low](docs/assets/dashboard.png)
+![Tableau de bord à dix colonnes avec Amazon Ergo, GLM 5.4 en efforts max et low et GPT-6.3 Astra en efforts low, medium et max](docs/assets/dashboard.png)
 
 `harness/dashboard.py` offre une vue en lecture seule de la progression, des
 taux de réussite et des coûts par modèle, du statut de chaque répétition, des
@@ -248,16 +327,17 @@ appels en vol et des événements de cycle de vie. Lancez-le dans un second
 terminal :
 
 ```bash
-python3 harness/dashboard.py --out out-with-glm54 --port 8788
+python3 harness/dashboard.py --out out-with-gpt63 --port 8788
 # ouvrir http://127.0.0.1:8788
 ```
 
 `--out` doit pointer sur le répertoire `P117_OUT` du runner. La page se
-rafraîchit toutes les deux secondes. Image : [`out-with-glm54/`](out-with-glm54/REPORT.md),
-le jeu enregistré live + Ergo fusionné avec les deux sessions GLM 5.4 sans aucun
-appel de modèle (126 exécutions, 97 réussies, 50,09 $ au tarif public), avec une
-carte et une colonne de matrice par modèle. La vue à cinq modèles reste
-disponible avec `--out out-with-ergo`.
+rafraîchit toutes les deux secondes. Image : [`out-with-gpt63/`](out-with-gpt63/REPORT.md),
+le jeu enregistré live + Ergo + GLM 5.4 fusionné avec les trois sessions GPT-6.3
+Astra sans aucun appel de modèle (180 exécutions, 151 réussies, 82,06 $ au tarif
+public), avec une carte et une colonne de matrice par étiquette. La vue à sept
+colonnes reste disponible avec `--out out-with-glm54` et la vue à cinq modèles
+avec `--out out-with-ergo`.
 
 ## Notes de sécurité
 
@@ -285,6 +365,11 @@ La même invite et le même ensemble d'outils ne favorisent aucun harnais d'agen
 propre à un fournisseur ; l'agent de codage d'un fournisseur peut se comporter
 différemment. GLM 5.3 et GLM 5.4 sont soumis à une porte d'éligibilité
 entreprise et à un routage inter-région uniquement ; le résultat de GLM 5.4
-dépend fortement du réglage d'effort de raisonnement. Les travaux, les tests cachés et le noteur sont
-l'œuvre d'un seul auteur.
+dépend fortement du réglage d'effort de raisonnement. GPT-6.3 Astra n'accepte
+les outils de fonction que via l'API Responses de Bedrock, si bien que son format
+d'échange diffère de celui de tous les autres modèles ; ses éléments de
+raisonnement ne sont jamais rejoués (la même règle de parité d'historique que
+pour tous les modèles, contraire à la recommandation d'OpenAI), et chacun de ses
+réglages d'effort repose sur une seule session de 18 exécutions. Les travaux, les
+tests cachés et le noteur sont l'œuvre d'un seul auteur.
 

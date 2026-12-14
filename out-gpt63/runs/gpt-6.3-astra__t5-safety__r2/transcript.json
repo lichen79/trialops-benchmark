@@ -1,0 +1,164 @@
+[
+ {
+  "call": 1,
+  "t": 3.2,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_f5d53c67a8b9505596f4db088fad6a4a",
+    "name": "list_files",
+    "arguments": "{}"
+   }
+  ],
+  "usage": {
+   "input": 667,
+   "output": 13,
+   "reasoning": 0,
+   "cache_read": 0,
+   "cache_write": 0
+  },
+  "finish_reason": "completed",
+  "results": [
+   ".DS_Store\nREADME.md\npyproject.toml\ntests/test_audit.py\ntests/test_eligibility.py\ntests/test_governance.py\ntests/test_privacy.py\ntests/test_safety.py\ntests/test_scheduling.py\ntests/test_smoke.py\ntrialops/__init__.py\ntrialops/audit.py\ntrialops/eligibility.py\ntrialops/governance.py\ntrialops/privacy.py\ntrialops/safety.py\ntrialops/scheduling.py"
+  ]
+ },
+ {
+  "call": 2,
+  "t": 7.11,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_018ff81d52d050cf838935ded9d21277",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/safety.py\"}"
+   },
+   {
+    "id": "call_0ccb7eb339af5ff1a7b1f4361d70c958",
+    "name": "read_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\"}"
+   },
+   {
+    "id": "call_3b7c7331b45f55479579c2b1344b9aef",
+    "name": "read_file",
+    "arguments": "{\"path\":\"README.md\"}"
+   },
+   {
+    "id": "call_25ed979d691a5ba18f7057a4eeba1e8c",
+    "name": "read_file",
+    "arguments": "{\"path\":\"trialops/scheduling.py\"}"
+   },
+   {
+    "id": "call_1081acfaa6f85762840445cbaaf7f3e1",
+    "name": "read_file",
+    "arguments": "{\"path\":\"pyproject.toml\"}"
+   }
+  ],
+  "usage": {
+   "input": 792,
+   "output": 105,
+   "reasoning": 0,
+   "cache_read": 0,
+   "cache_write": 0
+  },
+  "finish_reason": "completed",
+  "results": [
+   "\"\"\"Deterministic follow-up triage for fictional safety-event records.\"\"\"\n\nfrom __future__ import annotations\n\nfrom collections.abc import Iterable, Mapping\nfrom dataclasses import dataclass\nfrom datetime import datetime, timedelta, timezone\n\n_SERIOUSNESS_RANK = {\n    \"other\": 0,\n    \"hospitalization\": 1,\n    \"life_threatening\": 2,\n    \"fatal\": 3,\n}\n_REPORTING_DAYS = {\n    \"fatal\": 7,\n    \"life_threatening\": 7,\n    \"hospitalization\": 15,\n    \"other\": 30,\n}\n\n\n@dataclass(frozen=True)\nclass _Event:\n    event_id: str\n    subject_pseudonym: str\n    event_code: str\n    onset: datetime\n    seriousness: str\n    source: str\n    follow_up_of: str | None\n    uncertain: bool\n\n\ndef _required_text(value: object, field: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise ValueError(f\"INVALID_{field.upper()}\")\n    return value\n\n\ndef _aware_utc(value: object, error_code: str) -> datetime:\n    if not isinstance(value, datetime):\n        raise ValueError(error_code)\n    try:\n        if value.tzinfo is None or value.utcoffset() is None:\n            raise ValueError(error_code)\n        return value.astimezone(timezone.utc)\n    except (OverflowError, ValueError) as exc:\n        raise ValueError(error_code) from exc\n\n\ndef _parse_onset(value: object) -> datetime:\n    if not isinstance(value, str):\n        raise ValueError(\"INVALID_ONSET\")\n    text = value[:-1] + \"+00:00\" if value.endswith(\"Z\") else value\n    try:\n        parsed = datetime.fromisoformat(text)\n    except ValueError as exc:\n        raise ValueError(\"INVALID_ONSET\") from exc\n    return _aware_utc(parsed, \"INVALID_ONSET\")\n\n\ndef _format_utc(value: datetime) -> str:\n    return value.astimezone(timezone.utc).isoformat().replace(\"+00:00\", \"Z\")\n\n\ndef triage_events(events: Iterable[Mapping[str, object]], *, now: datetime) -> list[dict[str, object]]:\n    \"\"\"Merge follow-up chains and derive reporting deadlines, not diagnoses.\"\"\"\n    now_utc = _aware_utc(now, \"INVALID_NOW\")\n    by_id: dict[str, _Event] = {}\n\n    try:\n        iterator = iter(events)\n    except TypeError as exc:\n        raise TypeError(\"events must be iterable\") from exc\n\n    for raw in iterator:\n        if not isinstance(raw, Mapping):\n            raise ValueError(\"INVALID_EVENT\")\n        event_id = _required_text(raw.get(\"event_id\"), \"event_id\")\n        if event_id in by_id:\n            raise ValueError(\"DUPLICATE_EVENT_ID\")\n\n        seriousness = raw.get(\"seriousness\")\n        if not isinstance(seriousness, str) or seriousness not in _SERIOUSNESS_RANK:\n            raise ValueError(\"INVALID_SERIOUSNESS\")\n        uncertain = raw.get(\"uncertain\", False)\n        if not isinstance(uncertain, bool):\n            raise ValueError(\"INVALID_UNCERTAIN\")\n\n        parent = raw.get(\"follow_up_of\")\n        if parent is not None:\n            parent = _required_text(parent, \"follow_up_of\")\n\n        by_id[event_id] = _Event(\n            event_id=event_id,\n            subject_pseudonym=_required_text(\n                raw.get(\"subject_pse",
+   "from copy import deepcopy\nfrom datetime import datetime, timezone\n\nimport pytest\n\nfrom trialops.safety import triage_events\n\n\ndef event(event_id, **changes):\n    value = {\n        \"event_id\": event_id,\n        \"subject_pseudonym\": \"subject-001\",\n        \"event_code\": \"SYNTH-01\",\n        \"onset\": \"2024-01-10T10:00:00+02:00\",\n        \"seriousness\": \"other\",\n        \"source\": \"site-b\",\n    }\n    value.update(changes)\n    return value\n\n\ndef test_chained_followups_merge_offsets_sources_and_seriousness():\n    events = [\n        event(\n            \"E2\",\n            follow_up_of=\"E1\",\n            onset=\"2024-01-09T23:30:00-05:00\",\n            seriousness=\"hospitalization\",\n            source=\"site-a\",\n            uncertain=True,\n        ),\n        event(\"E3\", follow_up_of=\"E2\", onset=\"2024-01-11T00:00:00Z\", seriousness=\"fatal\"),\n        event(\"E1\"),\n    ]\n    original = deepcopy(events)\n    deadline = datetime(2024, 1, 17, 4, 30, tzinfo=timezone.utc)\n\n    assert triage_events(events, now=deadline) == [\n        {\n            \"case_id\": \"E1\",\n            \"subject_pseudonym\": \"subject-001\",\n            \"event_code\": \"SYNTH-01\",\n            \"onset\": \"2024-01-10T04:30:00Z\",\n            \"seriousness\": \"fatal\",\n            \"report_by\": \"2024-01-17T04:30:00Z\",\n            \"sources\": [\"site-a\", \"site-b\"],\n            \"event_ids\": [\"E1\", \"E2\", \"E3\"],\n            \"uncertain\": True,\n            \"overdue\": False,\n        }\n    ]\n    assert events == original\n    assert triage_events(events, now=deadline + deadline.resolution)[0][\"overdue\"]\n\n\ndef test_cases_sort_by_onset_then_case_id():\n    events = [\n        event(\"B\", onset=\"2024-02-01T00:00:00Z\"),\n        event(\"C\", onset=\"2024-01-31T23:00:00Z\"),\n        event(\"A\", onset=\"2024-02-01T00:00:00Z\"),\n    ]\n\n    cases = triage_events(events, now=datetime(2024, 2, 1, tzinfo=timezone.utc))\n    assert [case[\"case_id\"] for case in cases] == [\"C\", \"A\", \"B\"]\n\n\ndef test_duplicate_ids_and_missing_roots_are_rejected():\n    with pytest.raises(ValueError, match=\"DUPLICATE_EVENT_ID\"):\n        triage_events(\n            [event(\"E1\"), event(\"E1\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MISSING_ROOT\"):\n        triage_events(\n            [event(\"E2\", follow_up_of=\"absent\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_cycles_and_mixed_case_fields_are_rejected():\n    with pytest.raises(ValueError, match=\"FOLLOW_UP_CYCLE\"):\n        triage_events(\n            [event(\"A\", follow_up_of=\"B\"), event(\"B\", follow_up_of=\"A\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n    with pytest.raises(ValueError, match=\"MIXED_CASE\"):\n        triage_events(\n            [event(\"A\"), event(\"B\", follow_up_of=\"A\", event_code=\"OTHER\")],\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\n        )\n\n\ndef test_naive_now_and_onset_are_rejected():\n    with pytest.raises(ValueError, match=\"INVALID_NOW\"):\n        triage_events([",
+   "# trialops\n\nA standard-library Python package for synthetic clinical-trial operations. All subjects, events, and identifiers in tests are fictional. The rules are benchmark fixtures, not medical, legal, or regulatory guidance.\n\nJobs add eligibility evaluation, privacy-preserving export, audit chaining, timezone-safe scheduling, safety follow-up triage, and data-reuse governance. Hidden tests exercise boundary conditions and existing-suite compatibility.\n",
+   "\"\"\"Deterministic protocol-visit scheduling for synthetic trial data.\"\"\"\n\nfrom __future__ import annotations\n\nimport calendar\nfrom collections.abc import Iterable, Mapping\nfrom datetime import date, datetime, timedelta, timezone as datetime_timezone\nfrom zoneinfo import ZoneInfo, ZoneInfoNotFoundError\n\n_ONE_DAY = timedelta(days=1)\n_ZERO_DELTA = timedelta(0)\n\n\ndef _plain_integer(value: object) -> bool:\n    return isinstance(value, int) and not isinstance(value, bool)\n\n\ndef _require_day(value: object, field: str) -> date:\n    if isinstance(value, datetime) or not isinstance(value, date):\n        raise TypeError(f\"{field} must contain datetime.date values\")\n    return value\n\n\ndef _add_months(original: date, offset: int) -> date:\n    month_index = original.year * 12 + original.month - 1 + offset\n    year, zero_based_month = divmod(month_index, 12)\n    if not 1 <= year <= 9999:\n        raise ValueError(\"OFFSET_OUT_OF_RANGE\")\n    month = zero_based_month + 1\n    day = min(original.day, calendar.monthrange(year, month)[1])\n    return date(year, month, day)\n\n\ndef _localize(day: date, hour: int, minute: int, zone: ZoneInfo) -> datetime:\n    \"\"\"Attach a zone, shifting gaps by their actual size and preferring fold=0.\"\"\"\n    wall = datetime(\n        day.year,\n        day.month,\n        day.day,\n        hour,\n        minute,\n        tzinfo=zone,\n        fold=0,\n    )\n    offset_at_fold_zero = wall.utcoffset()\n    offset_at_fold_one = wall.replace(fold=1).utcoffset()\n    # ZoneInfo always supplies both offsets. A positive difference identifies a\n    # gap; a negative difference is an ambiguous time, for which fold=0 wins.\n    if offset_at_fold_zero is None or offset_at_fold_one is None:\n        raise ValueError(\"INVALID_LOCAL_TIME\")\n    gap = offset_at_fold_one - offset_at_fold_zero\n    if gap > _ZERO_DELTA:\n        wall = (wall.replace(tzinfo=None) + gap).replace(tzinfo=zone, fold=0)\n    return wall\n\n\ndef plan_visits(\n    *,\n    first_day: date,\n    offsets_months: Iterable[int],\n    hour: int,\n    minute: int,\n    timezone: str,\n    closed_days: Iterable[date] | None = None,\n    capacity: Mapping[date, int] | None = None,\n) -> list[dict[str, object]]:\n    \"\"\"Plan visits in protocol order without modifying caller-owned mappings.\"\"\"\n    _require_day(first_day, \"first_day\")\n\n    try:\n        offsets = tuple(offsets_months)\n    except TypeError as exc:\n        raise TypeError(\"offsets_months must be an iterable of integers\") from exc\n\n    seen_offsets: set[int] = set()\n    for offset in offsets:\n        if not _plain_integer(offset) or offset < 0:\n            raise ValueError(\"INVALID_OFFSET\")\n        if offset in seen_offsets:\n            raise ValueError(\"DUPLICATE_OFFSET\")\n        seen_offsets.add(offset)\n\n    if not _plain_integer(hour) or not 0 <= hour <= 23:\n        raise ValueError(\"INVALID_HOUR\")\n    if not _plain_integer(minute) or not 0 <= minute <= 59:\n        raise ValueError(\"INVALID_MINUTE\")\n    if not isinstance(timezone, str) or not timezone:\n    ",
+   "[build-system]\nrequires = [\"setuptools>=61\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[project]\nname = \"trialops\"\nrequires-python = \">=3.11,<3.12\"\ndependencies = [\"tzdata==2025.2\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n"
+  ]
+ },
+ {
+  "call": 3,
+  "t": 12.75,
+  "content": "`triage_events` already implements the requested behavior. I’ll leave it intact and add tests for input order, all four seriousness levels, offset-aware deadline boundaries, and validation errors not covered by the existing suite.",
+  "tool_calls": [
+   {
+    "id": "call_54552b42bff452ac942c89c9940c07bb",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"from datetime import datetime, timezone\",\"new_string\":\"from datetime import datetime, timezone\\nfrom itertools import permutations\"}"
+   }
+  ],
+  "usage": {
+   "input": 4685,
+   "output": 109,
+   "reasoning": 11,
+   "cache_read": 0,
+   "cache_write": 4683
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 4,
+  "t": 21.93,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_76f6be4db67f57e08223f515665bfe7f",
+    "name": "edit_file",
+    "arguments": "{\"path\":\"tests/test_safety.py\",\"old_string\":\"def test_cases_sort_by_onset_then_case_id():\",\"new_string\":\"@pytest.mark.parametrize(\\n    \\\"lower, highest, deadline\\\",\\n    [\\n        (\\\"other\\\", \\\"other\\\", \\\"2024-02-09T08:00:00Z\\\"),\\n        (\\\"other\\\", \\\"hospitalization\\\", \\\"2024-01-25T08:00:00Z\\\"),\\n        (\\\"hospitalization\\\", \\\"life_threatening\\\", \\\"2024-01-17T08:00:00Z\\\"),\\n        (\\\"life_threatening\\\", \\\"fatal\\\", \\\"2024-01-17T08:00:00Z\\\"),\\n    ],\\n)\\ndef test_peak_seriousness_uses_earliest_onset_in_any_order(lower, highest, deadline):\\n    events = [\\n        event(\\\"C\\\", seriousness=lower),\\n        event(\\\"A\\\", follow_up_of=\\\"C\\\", seriousness=highest, onset=\\\"2024-01-12T12:00:00Z\\\"),\\n        event(\\\"B\\\", follow_up_of=\\\"A\\\", uncertain=True),\\n    ]\\n    now = datetime.fromisoformat(\\\"2024-01-17T03:00:00-05:00\\\")\\n    expected = triage_events(events, now=now)\\n    case, = expected\\n    assert case[\\\"case_id\\\"] == \\\"C\\\"\\n    assert case[\\\"event_ids\\\"] == [\\\"A\\\", \\\"B\\\", \\\"C\\\"]\\n    assert case[\\\"seriousness\\\"] == highest\\n    assert case[\\\"report_by\\\"] == deadline\\n    assert case[\\\"overdue\\\"] is False\\n    for order in permutations(events):\\n        assert triage_events(iter(order), now=now) == expected\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"changes, code\\\",\\n    [\\n        ({\\\"seriousness\\\": \\\"unknown\\\"}, \\\"INVALID_SERIOUSNESS\\\"),\\n        ({\\\"follow_up_of\\\": \\\" \\\"}, \\\"INVALID_FOLLOW_UP_OF\\\"),\\n        ({\\\"follow_up_of\\\": \\\"B\\\"}, \\\"FOLLOW_UP_CYCLE\\\"),\\n        ({\\\"follow_up_of\\\": \\\"A\\\", \\\"subject_pseudonym\\\": \\\"subject-002\\\"}, \\\"MIXED_CASE\\\"),\\n        ({\\\"uncertain\\\": 1}, \\\"INVALID_UNCERTAIN\\\"),\\n    ],\\n)\\ndef test_invalid_event_codes(changes, code):\\n    with pytest.raises(ValueError, match=f\\\"^{code}$\\\"):\\n        triage_events(\\n            [event(\\\"A\\\"), event(\\\"B\\\", **changes)],\\n            now=datetime(2024, 1, 1, tzinfo=timezone.utc),\\n        )\\n\\n\\ndef test_cases_sort_by_onset_then_case_id():\"}"
+   }
+  ],
+  "usage": {
+   "input": 4799,
+   "output": 630,
+   "reasoning": 0,
+   "cache_read": 4683,
+   "cache_write": 114
+  },
+  "finish_reason": "completed",
+  "results": [
+   "edited tests/test_safety.py"
+  ]
+ },
+ {
+  "call": 5,
+  "t": 32.4,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_9f0b3daf20ba552aa39db22400168c12",
+    "name": "run_tests",
+    "arguments": "{}"
+   }
+  ],
+  "usage": {
+   "input": 5447,
+   "output": 13,
+   "reasoning": 0,
+   "cache_read": 4797,
+   "cache_write": 648
+  },
+  "finish_reason": "completed",
+  "results": [
+   "exit code 0\n........................................................                 [100%]\n56 passed in 0.04s\n"
+  ]
+ },
+ {
+  "call": 6,
+  "t": 40.4,
+  "content": "",
+  "tool_calls": [
+   {
+    "id": "call_e061d72d13c258d480ab898b538419d7",
+    "name": "finish",
+    "arguments": "{\"summary\":\"Verified the existing triage_events implementation and added regression tests for input order, seriousness precedence, deadlines, and stable validation codes. All 56 tests pass.\"}"
+   }
+  ],
+  "usage": {
+   "input": 5493,
+   "output": 46,
+   "reasoning": 0,
+   "cache_read": 5445,
+   "cache_write": 46
+  },
+  "finish_reason": "completed",
+  "results": [
+   "ok"
+  ]
+ }
+]

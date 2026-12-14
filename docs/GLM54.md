@@ -155,15 +155,19 @@ uv run --python 3.11 --with numpy --with matplotlib \
 ```
 
 The generators omit unmeasured models. Each model/session must be a complete
-18-run block (6 jobs × 3 reps). The published pooled analysis has **198 runs**:
-36 per original model, 18 Ergo, 18 GLM 5.4 (max) and 18 GLM 5.4 (low). Rates use
-each model's actual denominators, and the seven-model SVG and Matplotlib layouts
-use compact legends; different sample sizes must still be stated when comparing.
+18-run block (6 jobs × 3 reps). The pooled analysis published with GLM 5.4 had
+**198 runs**: 36 per original model, 18 Ergo, 18 GLM 5.4 (max) and 18 GLM 5.4
+(low). Rates use each model's actual denominators, so GLM 5.4's scores are
+unchanged in the current 252-run chart, which adds the three GPT-6.3 Astra
+sessions ([GPT63.md](GPT63.md) §3 has the current command); different sample
+sizes must still be stated when comparing.
 
 ## 4. Seven-column dashboard from recorded sessions (offline)
 
-The published [dashboard screenshot](assets/dashboard.png) shows the tracked
-merged dataset [`out-with-glm54/`](../out-with-glm54/REPORT.md): the 90-run
+The dashboard screenshot published with GLM 5.4 showed the tracked merged
+dataset [`out-with-glm54/`](../out-with-glm54/REPORT.md) (the current
+[screenshot](assets/dashboard.png) shows its ten-column successor
+[`out-with-gpt63/`](../out-with-gpt63/REPORT.md)): the 90-run
 `out-with-ergo/` dataset plus both GLM 5.4 sessions, 126 runs, built without any
 model call. Its ledgers are byte-for-byte concatenations of the sources, its run
 directories unchanged copies, and its `expected.json` the regenerated

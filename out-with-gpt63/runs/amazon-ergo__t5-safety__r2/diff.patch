@@ -1,0 +1,254 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-03 16:26:08
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
++from itertools import permutations
+ 
+ import pytest
+ 
+@@ -98,3 +99,242 @@
+             [event("A", onset="2024-01-01T00:00:00")],
+             now=datetime(2024, 1, 1, tzinfo=timezone.utc),
+         )
++
++
++def test_input_order_does_not_affect_output():
++    events = [
++        event("B", onset="2024-01-02T00:00:00Z"),
++        event(
++            "F2",
++            follow_up_of="F1",
++            onset="2024-01-01T01:00:00+01:00",
++            seriousness="hospitalization",
++            source="site-c",
++            uncertain=True,
++        ),
++        event("A", onset="2024-01-02T02:00:00+02:00"),
++        event(
++            "F1",
++            onset="2023-12-31T19:00:00-05:00",
++            seriousness="life_threatening",
++            source="site-a",
++        ),
++        event(
++            "F3",
++            follow_up_of="F2",
++            onset="2024-01-03T00:00:00Z",
++            source="site-b",
++        ),
++    ]
++    now = datetime(2024, 1, 9, tzinfo=timezone.utc)
++    baseline = triage_events(events, now=now)
++
++    assert [case["case_id"] for case in baseline] == ["F1", "A", "B"]
++    assert baseline[0] == {
++        "case_id": "F1",
++        "subject_pseudonym": "subject-001",
++        "event_code": "SYNTH-01",
++        "onset": "2024-01-01T00:00:00Z",
++        "seriousness": "life_threatening",
++        "report_by": "2024-01-08T00:00:00Z",
++        "sources": ["site-a", "site-b", "site-c"],
++        "event_ids": ["F1", "F2", "F3"],
++        "uncertain": True,
++        "overdue": True,
++    }
++    for ordering in permutations(events):
++        assert triage_events(list(ordering), now=now) == baseline
++
++
++def test_deadline_uses_earliest_onset_not_follow_up_arrival():
++    events = [
++        event("E1", onset="2024-05-10T00:00:00Z", seriousness="other"),
++        event(
++            "E2",
++            follow_up_of="E1",
++            onset="2024-05-01T02:00:00+02:00",
++            seriousness="hospitalization",
++            source="site-a",
++        ),
++        event(
++            "E3",
++            follow_up_of="E2",
++            onset="2024-05-09T00:00:00Z",
++            seriousness="fatal",
++            source="site-c",
++        ),
++    ]
++
++    [case] = triage_events(
++        events, now=datetime(2024, 5, 8, 0, 0, 0, 1, tzinfo=timezone.utc)
++    )
++
++    assert case["onset"] == "2024-05-01T00:00:00Z"
++    assert case["seriousness"] == "fatal"
++    assert case["report_by"] == "2024-05-08T00:00:00Z"
++    assert case["sources"] == ["site-a", "site-b", "site-c"]
++    assert case["event_ids"] == ["E1", "E2", "E3"]
++    assert case["overdue"] is True
++
++
++@pytest.mark.parametrize(
++    ("lower", "higher"),
++    [
++        ("other", "hospitalization"),
++        ("hospitalization", "life_threatening"),
++        ("life_threatening", "fatal"),
++        ("other", "fatal"),
++    ],
++)
++def test_seriousness_precedence(lower, higher):
++    events = [
++        event("root", onset="2024-01-01T00:00:00Z", seriousness=lower),
++        event(
++            "follow-up",
++            follow_up_of="root",
++            onset="2024-01-02T00:00:00Z",
++            seriousness=higher,
++        ),
++    ]
++
++    [case] = triage_events(
++        events, now=datetime(2024, 1, 1, tzinfo=timezone.utc)
++    )
++    assert case["seriousness"] == higher
++
++
++@pytest.mark.parametrize(
++    ("seriousness", "days"),
++    [
++        ("fatal", 7),
++        ("life_threatening", 7),
++        ("hospitalization", 15),
++        ("other", 30),
++    ],
++)
++def test_reporting_window_uses_highest_case_seriousness(seriousness, days):
++    onset = datetime(2024, 1, 1, tzinfo=timezone.utc)
++    expected = (onset + timedelta(days=days)).isoformat().replace("+00:00", "Z")
++
++    [case] = triage_events(
++        [event("E1", onset="2024-01-01T00:00:00Z", seriousness=seriousness)],
++        now=onset,
++    )
++
++    assert case["seriousness"] == seriousness
++    assert case["report_by"] == expected
++    assert case["overdue"] is False
++
++
++def test_overdue_boundary_is_strict_and_compares_instants():
++    events = [
++        event("E1", onset="2024-01-01T00:00:00Z", seriousness="fatal")
++    ]
++    report_by = datetime(2024, 1, 8, tzinfo=timezone.utc)
++    equal_instant_elsewhere = report_by.astimezone(
++        timezone(timedelta(hours=5, minutes=30))
++    )
++
++    assert triage_events(events, now=report_by)[0]["overdue"] is False
++    assert (
++        triage_events(events, now=report_by - timedelta(microseconds=1))[0][
++            "overdue"
++        ]
++        is False
++    )
++    assert (
++        triage_events(events, now=report_by + timedelta(microseconds=1))[0][
++            "overdue"
++        ]
++        is True
++    )
++    assert triage_events(events, now=equal_instant_elsewhere)[0]["overdue"] is False
++
++
++def test_duplicate_root_id_within_a_chain_is_rejected():
++    events = [
++        event("E1"),
++        event("E2", follow_up_of="E1"),
++        event("E1", source="site-c"),
++    ]
++    with pytest.raises(ValueError) as caught:
++        triage_events(
++            events, now=datetime(2024, 1, 1, tzinfo=timezone.utc)
++        )
++    assert str(caught.value) == "DUPLICATE_EVENT_ID"
++
++
++def test_invalid_event_links_have_stable_codes():
++    now = datetime(2024, 1, 1, tzinfo=timezone.utc)
++
++    with pytest.raises(ValueError) as missing:
++        triage_events([event("E2", follow_up_of="absent")], now=now)
++    assert str(missing.value) == "MISSING_ROOT"
++
++    with pytest.raises(ValueError) as cycle:
++        triage_events(
++            [event("A", follow_up_of="B"), event("B", follow_up_of="A")],
++            now=now,
++        )
++    assert str(cycle.value) == "FOLLOW_UP_CYCLE"
++
++    with pytest.raises(ValueError) as self_cycle:
++        triage_events([event("A", follow_up_of="A")], now=now)
++    assert str(self_cycle.value) == "FOLLOW_UP_CYCLE"
++
++    with pytest.raises(ValueError) as mixed_code:
++        triage_events(
++            [event("A"), event("B", follow_up_of="A", event_code="OTHER")],
++            now=now,
++        )
++    assert str(mixed_code.value) == "MIXED_CASE"
++
++    with pytest.raises(ValueError) as mixed_subject:
++        triage_events(
++            [
++                event("A"),
++                event("B", follow_up_of="A", subject_pseudonym="subject-002"),
++            ],
++            now=now,
++        )
++    assert str(mixed_subject.value) == "MIXED_CASE"
++
++    with pytest.raises(ValueError) as bad_link:
++        triage_events([event("A", follow_up_of="  ")], now=now)
++    assert str(bad_link.value) == "INVALID_FOLLOW_UP_OF"
++
++
++@pytest.mark.parametrize("seriousness", ["unknown", "Fatal", "", None, 3])
++def test_unknown_seriousness_has_stable_code(seriousness):
++    with pytest.raises(ValueError) as caught:
++        triage_events(
++            [event("E1", seriousness=seriousness)],
++            now=datetime(2024, 1, 1, tzinfo=timezone.utc),
++        )
++    assert str(caught.value) == "INVALID_SERIOUSNESS"
++
++
++def test_sources_are_unique_sorted_and_false_uncertainty_is_preserved():
++    events = [
++        event("E1", source="site-b", uncertain=False),
++        event(
++            "E2",
++            follow_up_of="E1",
++            onset="2024-01-11T00:00:00Z",
++            source="site-a",
++        ),
++        event(
++            "E3",
++            follow_up_of="E2",
++            onset="2024-01-12T00:00:00Z",
++            source="site-a",
++        ),
++    ]
++
++    [case] = triage_events(
++        events, now=datetime(2024, 1, 1, tzinfo=timezone.utc)
++    )
++
++    assert case["sources"] == ["site-a", "site-b"]
++    assert case["uncertain"] is False
++    assert case["overdue"] is False

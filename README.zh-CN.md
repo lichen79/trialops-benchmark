@@ -22,8 +22,16 @@ GLM 5.4 已于 2026-12-12 以两次独立的 18 次运行会话单独完成实�
 通过 14/18（$4.0623）**，**low 推理强度通过 12/18（$0.4016）**。这些运行同样不改变
 历史表格。详见 [max 强度实测报告](out-glm54/REPORT.md)、
 [low 强度实测报告](out-glm54-low/REPORT.md)、事先登记的[测量协议](out-glm54/PROTOCOL.md)
-与[集成指南](docs/GLM54.md)。新的六模型默认矩阵为
-**108 次运行：6 个作业 × 6 个模型 × 3 次重复**。
+与[集成指南](docs/GLM54.md)。
+
+GPT-6.3 Astra 已于 2026-12-14 经 Bedrock 的 Responses API 以三次独立的 18 次运行会话
+单独完成实测：**medium 推理强度（Bedrock 默认值，作为头条结果）通过 18/18（$2.3099）**，
+**low 强度通过 18/18（$1.4836）**，**max 强度通过 18/18（$28.1786）**。这些运行同样不改变
+历史表格。详见 [medium 强度实测报告](out-gpt63/REPORT.md)、
+[low 强度实测报告](out-gpt63-low/REPORT.md)、[max 强度实测报告](out-gpt63-max/REPORT.md)、
+事先登记的[测量协议](out-gpt63/PROTOCOL.md)与[集成指南](docs/GPT63.md)。覆盖全部十个已配置
+标签（七个模型，其中两个含多种推理强度）的新默认矩阵为
+**180 次运行：6 个作业 × 10 个标签 × 3 次重复**。
 
 | 模型 | Bedrock 模型 ID | API | 路由与每百万 token 标准标价 |
 |---|---|---|---|
@@ -31,6 +39,7 @@ GLM 5.4 已于 2026-12-12 以两次独立的 18 次运行会话单独完成实�
 | GLM 5.3 | `us.zai.glm-5.3` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | US CRIS · 输入 $1.848 / 输出 $5.808 / 缓存读取 $0.3432 |
 | GLM 5.4 | `global.zai.glm-5.4` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | Global CRIS · 输入 $1.40 / 输出 $4.40 / 缓存读取 $0.26 / 缓存写入 $1.75（30 分钟） |
 | Amazon Ergo-1.0 | `global.amazon.ergo-1.0` | 经本地 SigV4 代理的 OpenAI 兼容 Chat Completions | Global CRIS · 输入 $1 / 输出 $3 / 缓存读取 $0.03 / 缓存写入 $1.25（30 分钟） |
+| GPT-6.3 Astra | `global.openai.gpt-6.3-astra` | 经本地 SigV4 代理的 OpenAI Responses API（`ResponsesAdapter`） | Global CRIS · 输入 $8 / 输出 $40 / 缓存读取 $0.40 / 缓存写入 $10（30 分钟） |
 | Claude Opus 5.5 | `us.anthropic.claude-opus-5-5` | 经 `ConverseAdapter` 的 Bedrock Converse | US CRIS · $4.40 / $22 / $0.22（Global 标价：$4 / $20 / $0.20） |
 | Claude Fable 5.2 | `global.anthropic.claude-fable-5-2` | 经 `ConverseAdapter` 的 Bedrock Converse | Global CRIS · 输入 $8 / 输出 $40 / 缓存读取 $0.20 |
 
@@ -95,7 +104,45 @@ t3 运行均漏掉 `from_records` 的一个错误契约，三次 t4 运行均未
 [`out-glm54-low/REPORT.md`](out-glm54-low/REPORT.md) 与
 [docs/GLM54.md](docs/GLM54.md)。
 
-## 五维视图（合并 198 次运行：历史模型各 36 次 + Ergo 18 次 + GLM 5.4 max 18 次 + GLM 5.4 low 18 次）
+## GPT-6.3 Astra 独立测量（2026-12-14）
+
+GPT-6.3 Astra 使用 `global.openai.gpt-6.3-astra`（Global CRIS），以及相同的提示词、工具、
+限制、初始仓库和评分器，按首次运行前写定的[测量协议](out-gpt63/PROTOCOL.md)先后运行三次会话：
+`gpt-6.3-astra-low` 使用 `reasoning.effort="low"`，`gpt-6.3-astra` 使用 `"medium"`
+（Bedrock 默认值，作为头条结果），`gpt-6.3-astra-max` 使用 `"max"`。由于 Bedrock 的
+Chat Completions 接口拒绝该模型的函数工具，它改用 OpenAI Responses API（原始探测日志：
+[`out-gpt63/probes.jsonl`](out-gpt63/probes.jsonl)）。三次会话均无 API 错误、无格式错误、
+无不完整响应。
+
+| 作业 | low · medium · max 通过 | 隐藏测试通过 / 执行（每种设置） |
+|---|---:|---:|
+| t1-eligibility | 3/3 · 3/3 · 3/3 | 57/57 |
+| t2-privacy | 3/3 · 3/3 · 3/3 | 99/99 |
+| t3-audit | 3/3 · 3/3 · 3/3 | 171/171 |
+| t4-scheduling | 3/3 · 3/3 · 3/3 | 78/78 |
+| t5-safety | 3/3 · 3/3 · 3/3 | 45/45 |
+| t6-governance | 3/3 · 3/3 · 3/3 | 135/135 |
+| **合计** | **18/18 · 18/18 · 18/18** | **585/585** |
+| 调用 / 耗时中位数 | 7.0 / 53.9 秒 · 7.5 / 59.5 秒 · 18.0 / 491.9 秒 | |
+| 停止原因 | 每种设置均为 18 次 `finish` | |
+| 成本 · 每次通过成本 | $1.4836 · $0.0824 / $2.3099 · $0.1283 / $28.1786 · $1.5655 | |
+| 推理 token 占输出比例 | 0% · 3.1% · 90.9% | |
+
+任何设置下都没有失败的运行。low 与 medium 每次运行只在全部修改之后运行一次可见测试，
+且每次都通过；max 每次运行 2–6 次（平均 3.5 次），先在任何修改之前跑一次通过的基线，
+多出的调用用于阅读、分小步修改和补充测试——成本为 medium 的 12.2 倍、耗时中位数为
+8.27 倍，结果同样是 18/18。单次调用的最大输入为 27,745 token，远低于 272K token 的
+长上下文阈值。注意事项：每种设置仅一次 18 次运行会话，而历史模型各 36 次；测量日期
+与 API 接口不同（Responses，对比 Kimi/GLM/Ergo 的 Chat Completions 与 Claude 的
+Converse）；任何模型的推理内容都不回放，这与 OpenAI 的建议相悖，是已知的不利因素；
+Astra 的隐式提示缓存使 medium 82.48% 的输入来自缓存，而 Claude 运行未使用缓存——若不计
+缓存，medium 成本为 $6.3287（每次通过 $0.3516）；成本为 Bedrock 报告的 token 数 × 公开
+标价，并非 AWS 账单。详见 [`out-gpt63/REPORT.md`](out-gpt63/REPORT.md)、
+[`out-gpt63-low/REPORT.md`](out-gpt63-low/REPORT.md)、
+[`out-gpt63-max/REPORT.md`](out-gpt63-max/REPORT.md) 与
+[docs/GPT63.md](docs/GPT63.md)。
+
+## 五维视图（合并 252 次运行：历史模型各 36 次 + Ergo 18 次 + GLM 5.4 每种设置 18 次 + GPT-6.3 Astra 每种设置 18 次）
 
 | 模型 | 代码正确性 | 需求理解 | 跨模块集成 | 工具调用效率 | 工程交付纪律 |
 |---|---|---|---|---|---|
@@ -104,17 +151,20 @@ t3 运行均漏掉 `from_records` 的一个错误契约，三次 t4 运行均未
 | GLM 5.4 (max) | 526/529 (99.4%) | 17/18 | 11/12 | 29.0 次调用 · 9/18 自然结束 | 8/18 |
 | GLM 5.4 (low) | 577/585 (98.6%) | 13/18 | 6/12 | 6.0 次调用 · 18/18 自然结束 | 18/18 |
 | Amazon Ergo-1.0 | 500/500 (100%) | 15/18 | 9/12 | 16.0 次调用 · 14/18 自然结束 | 14/18 |
+| GPT-6.3 Astra (low) | 585/585 (100%) | 18/18 | 12/12 | 7.0 次调用 · 18/18 自然结束 | 18/18 |
+| GPT-6.3 Astra (medium) | 585/585 (100%) | 18/18 | 12/12 | 7.5 次调用 · 18/18 自然结束 | 18/18 |
+| GPT-6.3 Astra (max) | 585/585 (100%) | 18/18 | 12/12 | 18.0 次调用 · 18/18 自然结束 | 18/18 |
 | Claude Opus 5.5 | 946/946 (100%) | 30/36 | 17/24 | 6.0 次调用 · 36/36 自然结束 | 35/36 |
 | Claude Fable 5.2 | 1170/1170 (100%) | 36/36 | 24/24 | 5.0 次调用 · 36/36 自然结束 | 36/36 |
 
-Ergo 与 GLM 5.4 每种设置的得分均来自一次 18 次运行会话，其他模型各有 36 次运行。
-比较归一化比率时，应注意这一样本量差异。
+Ergo、GLM 5.4 每种设置与 GPT-6.3 Astra 每种设置的得分均来自一次 18 次运行会话，其他模型
+各有 36 次运行。比较归一化比率时，应注意这一样本量差异。
 
-![七个模型的五维雷达图，含 max 与 low 推理强度的 GLM 5.4](docs/assets/five-dimensions-radar.zh-CN.png)
+![十个模型的五维雷达图，含 max 与 low 推理强度的 GLM 5.4，以及 low、medium 与 max 推理强度的 GPT-6.3 Astra](docs/assets/five-dimensions-radar.zh-CN.png)
 
 雷达图中，工具调用效率归一化为
 `50 × (1 − 调用中位数 / 30) + 50 × (自然 finish 次数 / 实测运行数)`；
-历史模型的结束率分母为 36，Ergo 与 GLM 5.4 每种设置为 18。其余各轴均为实测百分比。[PNG 图](docs/assets/five-dimensions-radar.zh-CN.png) ·
+历史模型的结束率分母为 36，Ergo、GLM 5.4 与 GPT-6.3 Astra 每种设置为 18。其余各轴均为实测百分比。[PNG 图](docs/assets/five-dimensions-radar.zh-CN.png) ·
 [数据](docs/assets/five-dimensions-radar.json) ·
 [生成脚本](harness/radar_chart_mpl.py)。
 
@@ -136,7 +186,11 @@ Ergo 与 GLM 5.4 每种设置的得分均来自一次 18 次运行会话，其�
   但与 GLM 5.3 一样会卡在调用上限并残留临时文件（工具调用效率 26.7，交付纪律 44.4）。
   low 强度下画像反转：工具调用效率 90.0、交付纪律 100.0、跨模块集成 50.0，每次通过
   成本 $0.0335——为已测最低，但仅来自一次 18 次运行会话。
-- Fable 五个维度全面领先（复合效率得分最高：91.7），代价是花费为 Kimi 的 5.4 倍（$39.96 vs $7.46）。
+- GPT-6.3 Astra 在每种推理强度下的正确性、需求理解、跨模块集成与交付纪律均与 Fable 同为
+  100.0；工具调用效率为 88.3（low）、87.5（medium）与 70.0（max，调用中位数 18），Fable 为
+  91.7。medium 在隐式缓存下每次通过成本 $0.1283（不计缓存为 $0.3516），而 Fable 在未使用
+  缓存的现场会话中为 $1.109；Astra 每种设置仅来自一次 18 次运行会话。
+- Fable 在五个维度上均领先或并列领先（复合效率得分最高：91.7），代价是花费为 Kimi 的 5.4 倍（$39.96 vs $7.46）。
 
 ## 仓库结构
 
@@ -152,8 +206,13 @@ out-live/       现场复测结果（2026-11-14，72 次运行）+ REPORT.md
 out-ergo/       独立 Ergo 矩阵（2026-12-03，18 次运行）+ REPORT.md
 out-glm54/      独立 GLM 5.4 max 强度会话（2026-12-12，18 次运行）+ PROTOCOL.md、REPORT.md
 out-glm54-low/  独立 GLM 5.4 low 强度会话（2026-12-12，18 次运行）+ REPORT.md
+out-gpt63-low/  独立 GPT-6.3 Astra low 强度会话（2026-12-14，18 次运行）+ REPORT.md
+out-gpt63/      独立 GPT-6.3 Astra medium 强度会话（2026-12-14，18 次运行）+ PROTOCOL.md、probes.jsonl、REPORT.md
+out-gpt63-max/  独立 GPT-6.3 Astra max 强度会话（2026-12-14，18 次运行）+ REPORT.md
+out-gpt63-smoke/ GPT-6.3 Astra 冒烟运行（每种强度 t1 r1，另见 out-gpt63-low-smoke/、out-gpt63-max-smoke/），不计入任何指标
 out-with-ergo/  五模型组合仪表板数据集（90 次运行）
 out-with-glm54/ 七列组合仪表板数据集：out-with-ergo + 两次 GLM 5.4 会话（126 次运行）+ REPORT.md
+out-with-gpt63/ 十列组合仪表板数据集：out-with-glm54 + 三次 GPT-6.3 Astra 会话（180 次运行）+ REPORT.md
 out-opus-us/    官方矩阵引用的 Opus US-CRIS 替代运行集
 out-smoke/      原始冒烟会话；out-smoke-v2/ 验证性冒烟运行
 docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
@@ -168,8 +227,10 @@ docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
 | 最新测量报告 | [out-live/REPORT.md](out-live/REPORT.md) | — | — |
 | Amazon Ergo 集成（配置与新运行流程） | [docs/ERGO.md](docs/ERGO.md) | — | — |
 | GLM 5.4 集成（配置与新运行流程） | [docs/GLM54.md](docs/GLM54.md) | — | — |
+| GPT-6.3 Astra 集成（配置与新运行流程） | [docs/GPT63.md](docs/GPT63.md) | — | — |
 | Amazon Ergo 实测报告（2026-12-03） | [out-ergo/REPORT.md](out-ergo/REPORT.md) | — | — |
 | GLM 5.4 实测报告（2026-12-12，max · low） | [out-glm54/REPORT.md](out-glm54/REPORT.md) · [out-glm54-low/REPORT.md](out-glm54-low/REPORT.md) | — | — |
+| GPT-6.3 Astra 实测报告（2026-12-14，low · medium · max） | [out-gpt63-low/REPORT.md](out-gpt63-low/REPORT.md) · [out-gpt63/REPORT.md](out-gpt63/REPORT.md) · [out-gpt63-max/REPORT.md](out-gpt63-max/REPORT.md) | — | — |
 
 ## 快速开始
 
@@ -177,14 +238,15 @@ docs/           USERGUIDE 与 TESTDESIGN 的 English、中文、Français 版本
 cd demo  # 本仓库根目录
 uv venv /tmp/p117/venv --python 3.11
 uv pip install --python /tmp/p117/venv/bin/python httpx boto3 pytest "tzdata==2025.2"
-# OpenAI 兼容模型（Kimi/GLM/Ergo）所需的 SigV4 代理：
+# Bedrock OpenAI 接口上的模型所需的 SigV4 代理（Kimi/GLM/Ergo：Chat Completions；
+# GPT-6.3 Astra：Responses API）：
 k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --port 8787 \
   --model us.moonshotai.kimi-k3 &
 
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1     # 冒烟：单次运行，约 $0.10–0.40
 python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # 实时观察
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # 当前六模型 108 次运行矩阵
+/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # 全部十个标签，180 次运行矩阵
 /tmp/p117/venv/bin/python harness/summarize.py                # 汇总结果
 ```
 
@@ -193,20 +255,21 @@ python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # 实时观察
 
 ## 实时仪表板
 
-![包含 Amazon Ergo 及 max / low 强度 GLM 5.4 的七列基准仪表板](docs/assets/dashboard.png)
+![包含 Amazon Ergo、max / low 强度 GLM 5.4 及 low / medium / max 强度 GPT-6.3 Astra 的十列基准仪表板](docs/assets/dashboard.png)
 
 `harness/dashboard.py` 以只读方式实时展示运行进度、各模型通过率与成本、
 每次重复的状态、在途调用和生命周期事件。在第二个终端中启动：
 
 ```bash
-python3 harness/dashboard.py --out out-with-glm54 --port 8788
+python3 harness/dashboard.py --out out-with-gpt63 --port 8788
 # 打开 http://127.0.0.1:8788
 ```
 
 `--out` 必须指向运行器的 `P117_OUT` 目录，页面每两秒刷新一次。图中为
-[`out-with-glm54/`](out-with-glm54/REPORT.md)：已记录的 live + Ergo 数据集与两次 GLM 5.4
-会话在不调用任何模型的情况下合并而成（126 次运行，通过 97 次，按标价 $50.09），每个模型
-各有一张卡片和一列矩阵。五模型视图仍可通过 `--out out-with-ergo` 查看。
+[`out-with-gpt63/`](out-with-gpt63/REPORT.md)：已记录的 live + Ergo + GLM 5.4 数据集与三次
+GPT-6.3 Astra 会话在不调用任何模型的情况下合并而成（180 次运行，通过 151 次，按标价 $82.06），
+每个标签各有一张卡片和一列矩阵。七列视图仍可通过 `--out out-with-glm54` 查看，五模型视图
+仍可通过 `--out out-with-ergo` 查看。
 
 ## 安全说明
 
@@ -222,4 +285,4 @@ python3 harness/dashboard.py --out out-with-glm54 --port 8788
 
 ## 局限
 
-这是同一仓库中六个更难但仍被明确规约的 Python 作业，而非长周期软件工程。每个作业 3 次重复足以暴露较大的可靠性差距，但无法可靠地区分相差一次运行的模型。统一的提示词与工具集不偏向任何厂商专属智能体框架；厂商自有的编程智能体表现可能不同。GLM 5.3 与 GLM 5.4 均有企业资格门槛且仅支持跨区域路由；GLM 5.4 的结果在很大程度上取决于推理强度设置。作业、隐藏测试与评分器均为单人编写。
+这是同一仓库中六个更难但仍被明确规约的 Python 作业，而非长周期软件工程。每个作业 3 次重复足以暴露较大的可靠性差距，但无法可靠地区分相差一次运行的模型。统一的提示词与工具集不偏向任何厂商专属智能体框架；厂商自有的编程智能体表现可能不同。GLM 5.3 与 GLM 5.4 均有企业资格门槛且仅支持跨区域路由；GLM 5.4 的结果在很大程度上取决于推理强度设置。GPT-6.3 Astra 只能经 Bedrock 的 Responses API 使用函数工具，因此其通信格式与其他所有模型不同；其推理内容从不回放（与所有模型相同的历史一致规则，与 OpenAI 的建议相悖），且每种推理强度仅有一次 18 次运行会话。作业、隐藏测试与评分器均为单人编写。

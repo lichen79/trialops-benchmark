@@ -1,0 +1,109 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-14 11:42:26
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+ from datetime import datetime, timedelta, timezone
++from unittest.mock import Mock
+ 
+ import pytest
+ 
+@@ -156,6 +157,70 @@
+     assert approved == snapshot
+     assert approved["status"] == "approved"
+     assert approved["history"] == []
++
++
++@pytest.mark.parametrize(
++    ('status', 'action', 'actor'),
++    [('submitted', 'approve', 'bob'), ('approved', 'execute', 'alice')],
++)
++@pytest.mark.parametrize(
++    ('defect', 'code'),
++    [
++        ('missing_metadata', 'METADATA_REQUIRED'),
++        ('boolean_only', 'PSEUDONYMIZATION_REQUIRED'),
++        ('wrong_domain', 'PSEUDONYMIZATION_REQUIRED'),
++        ('reordered_fields', 'PSEUDONYMIZATION_REQUIRED'),
++        ('extra_key', 'PSEUDONYMIZATION_REQUIRED'),
++        ('expired_retention', 'RETENTION_EXPIRED'),
++    ],
++)
++def test_policy_failures_are_atomic(status, action, actor, defect, code):
++    candidate = request(status, approval_expires_on="2025-02-01")
++    if defect == 'missing_metadata':
++        del candidate['metadata']
++    elif defect == 'boolean_only':
++        del candidate['privacy_plan']
++        candidate['pseudonymized'] = True
++    elif defect == 'wrong_domain':
++        candidate['privacy_plan']['domain'] = 'other purpose'
++    elif defect == 'reordered_fields':
++        candidate['privacy_plan']['fields'].reverse()
++    elif defect == 'extra_key':
++        candidate['privacy_plan']['extra'] = True
++    elif defect == 'expired_retention':
++        candidate['retention_until'] = '2024-12-31'
++
++    snapshot = deepcopy(candidate)
++    executor = Mock(return_value={})
++    with pytest.raises(ValueError, match=f'^{code}$'):
++        apply_reuse_action(candidate, action, actor, NOW, executor)
++    executor.assert_not_called()
++    assert candidate == snapshot
++
++
++def test_execution_copies_receipt_and_cannot_be_repeated():
++    approved = apply_reuse_action(request('submitted'), 'approve', 'bob', NOW)
++    receipt = {'rows': [1]}
++    executor = Mock(return_value=receipt)
++    executed = apply_reuse_action(approved, 'execute', 'alice', NOW, executor)
++    receipt['rows'].clear()
++    assert executed['execution_result'] == {'rows': [1]}
++    snapshot = deepcopy(executed)
++    with pytest.raises(ValueError, match='^INVALID_STATE$'):
++        apply_reuse_action(executed, 'execute', 'alice', NOW, executor)
++    executor.assert_called_once_with(approved)
++    assert executed == snapshot
++
++
++def test_rejection_history_uses_utc_across_local_midnight():
++    submitted = apply_reuse_action(request(), 'submit', 'alice', NOW)
++    local = datetime(2025, 1, 2, 1, tzinfo=timezone(timedelta(hours=3)))
++    rejected = apply_reuse_action(submitted, 'reject', 'bob', local)
++    assert rejected['status'] == 'rejected'
++    assert rejected['history'] == [
++        {'action': 'submit', 'actor': 'alice', 'at': '2025-01-01T12:00:00Z'},
++        {'action': 'reject', 'actor': 'bob', 'at': '2025-01-01T22:00:00Z'},
++    ]
+ 
+ 
+ def test_expire_is_strict_and_appends_history_for_any_actor():
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/governance.py b/trialops/governance.py
+--- a/trialops/governance.py	2026-11-13 14:56:35
++++ b/trialops/governance.py	2026-12-14 11:42:40
+@@ -4,7 +4,7 @@
+ 
+ import copy
+ import math
+-from collections.abc import Mapping
++from collections.abc import Callable, Mapping
+ from datetime import date, datetime, timedelta, timezone
+ 
+ _ACTIONS = {"submit", "approve", "reject", "execute", "expire"}
+@@ -90,9 +90,13 @@
+     action: str,
+     actor: str,
+     now: datetime,
+-    executor=None,
++    executor: Callable[[dict[str, object]], dict[str, object]] | None = None,
+ ) -> dict[str, object]:
+-    """Apply one action to a deep copy of a synthetic reuse request."""
++    """Return a new request without changing the caller's state or history.
++
++    Execution passes an isolated approved snapshot to the executor. Use the
++    returned request for subsequent actions: only it records execution.
++    """
+     if not isinstance(request, dict):
+         raise TypeError("request must be a dict")
+     result = copy.deepcopy(request)

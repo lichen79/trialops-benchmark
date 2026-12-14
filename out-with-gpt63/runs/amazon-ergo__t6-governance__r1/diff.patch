@@ -1,0 +1,171 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-03 16:29:52
+@@ -179,3 +179,129 @@
+         apply_reuse_action(request("approved"), "submit", "alice", NOW)
+     with pytest.raises(ValueError, match="INVALID_NOW"):
+         apply_reuse_action(request(), "submit", "alice", datetime(2025, 1, 1))
++
++
++def test_failed_actions_leave_request_and_history_unchanged():
++    candidate = request("submitted")
++    candidate["metadata"]["representative"] = False
++    snapshot = deepcopy(candidate)
++
++    with pytest.raises(ValueError, match="METADATA_REQUIRED"):
++        apply_reuse_action(candidate, "approve", "bob", NOW)
++    assert candidate == snapshot
++
++    forbidden = request("submitted")
++    forbidden["privacy_plan"]["fields"].append("extra")
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(forbidden, "approve", "bob", NOW)
++    assert forbidden["status"] == "submitted"
++    assert forbidden["history"] == []
++
++
++def test_execute_receives_an_isolated_approved_snapshot_exactly_once():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    snapshot = deepcopy(approved)
++    calls = []
++
++    def executor(executor_input):
++        calls.append(executor_input)
++        assert executor_input == approved
++        assert executor_input is not approved
++        assert executor_input["metadata"] is not approved["metadata"]
++        executor_input["history"].append({"action": "fake"})
++        return {"result": {"nested": True}}
++
++    executed = apply_reuse_action(
++        approved, "execute", "alice", NOW, executor
++    )
++    assert len(calls) == 1
++    assert executed["status"] == "executed"
++    assert executed["execution_result"] == {"result": {"nested": True}}
++    assert executed["execution_result"] is not calls[0]["history"]
++    assert approved == snapshot
++
++
++def test_repeated_execution_is_invalid_without_calling_executor_again():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    executed = apply_reuse_action(
++        approved, "execute", "alice", NOW, successful_executor
++    )
++    calls = []
++
++    def executor(executor_input):
++        calls.append(executor_input)
++        return {"unexpected": True}
++
++    with pytest.raises(ValueError, match="INVALID_STATE"):
++        apply_reuse_action(executed, "execute", "alice", NOW, executor)
++    assert calls == []
++    assert len(executed["history"]) == 1
++
++
++def test_rejection_and_expiry_are_atomic_and_executor_failure_keeps_approval():
++    submitted = request("submitted")
++    with pytest.raises(PermissionError):
++        apply_reuse_action(submitted, "reject", "alice", NOW)
++    assert submitted["status"] == "submitted"
++    assert submitted["history"] == []
++
++    approved = request("approved", approval_expires_on="2025-01-01")
++    snapshot = deepcopy(approved)
++    calls = []
++
++    def failing_executor(executor_input):
++        calls.append(executor_input)
++        raise RuntimeError("synthetic failure")
++
++    with pytest.raises(ValueError, match="EXECUTION_FAILED"):
++        apply_reuse_action(approved, "execute", "alice", NOW, failing_executor)
++    assert len(calls) == 1
++    assert approved == snapshot
++    assert approved["status"] == "approved"
++    assert "execution_result" not in approved
++    assert approved["history"] == []
++
++
++def test_history_normalizes_non_utc_aware_now_and_preserves_chronology():
++    plus_two = timezone(timedelta(hours=2))
++    original = request()
++    submitted = apply_reuse_action(
++        original, "submit", "alice", NOW.astimezone(plus_two)
++    )
++    approved = apply_reuse_action(
++        submitted, "approve", "bob", (NOW + timedelta(days=1)).astimezone(plus_two)
++    )
++    executed = apply_reuse_action(
++        approved,
++        "execute",
++        "alice",
++        (NOW + timedelta(days=2)).astimezone(plus_two),
++        successful_executor,
++    )
++
++    assert [entry["at"] for entry in executed["history"]] == [
++        "2025-01-01T12:00:00Z",
++        "2025-01-02T12:00:00Z",
++        "2025-01-03T12:00:00Z",
++    ]
++    assert executed["history"][-1]["action"] == "execute"
++
++
++def test_approval_rejects_legacy_pseudonymized_boolean_and_plan_mutations():
++    legacy = request("submitted")
++    del legacy["privacy_plan"]
++    legacy["pseudonymized"] = True
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(legacy, "approve", "bob", NOW)
++
++    mismatched_domain = request("submitted")
++    mismatched_domain["privacy_plan"]["domain"] = "another purpose"
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(mismatched_domain, "approve", "bob", NOW)
++
++    reordered_fields = request("submitted")
++    reordered_fields["privacy_plan"]["fields"] = list(
++        reversed(reordered_fields["privacy_plan"]["fields"])
++    )
++    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
++        apply_reuse_action(reordered_fields, "approve", "bob", NOW)
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/governance.py b/trialops/governance.py
+--- a/trialops/governance.py	2026-11-13 14:56:35
++++ b/trialops/governance.py	2026-12-03 16:29:41
+@@ -18,7 +18,7 @@
+         if now.tzinfo is None or now.utcoffset() is None:
+             raise ValueError("INVALID_NOW")
+         return now.astimezone(timezone.utc)
+-    except (OverflowError, ValueError) as exc:
++    except (OverflowError, TypeError, ValueError) as exc:
+         raise ValueError("INVALID_NOW") from exc
+ 
+ 
+@@ -48,8 +48,13 @@
+ 
+ 
+ def _valid_quality_score(value: object) -> bool:
+-    if isinstance(value, bool) or not isinstance(value, (int, float)):
++    if isinstance(value, bool):
+         return False
++    if isinstance(value, int):
++        # Every integer is finite; avoid float conversion overflow.
++        return value >= 0.95
++    if not isinstance(value, float):
++        return False
+     return math.isfinite(value) and value >= 0.95
+ 
+ 
+@@ -138,7 +143,9 @@
+             if not isinstance(execution_result, dict):
+                 raise TypeError("executor must return a dict")
+             execution_result = copy.deepcopy(execution_result)
+-        except Exception as exc:
++        except BaseException as exc:
++            # The executor is an external trust boundary: any failure must
++            # leave the request untouched and unreported as executed.
+             raise ValueError("EXECUTION_FAILED") from exc
+         result["execution_result"] = execution_result
+         result["status"] = "executed"

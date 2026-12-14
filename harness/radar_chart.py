@@ -2,7 +2,9 @@
 
     python3 harness/radar_chart.py
     python3 harness/radar_chart.py --extra out-ergo/results.jsonl \
-      --extra out-glm54/results.jsonl --extra out-glm54-low/results.jsonl
+      --extra out-glm54/results.jsonl --extra out-glm54-low/results.jsonl \
+      --extra out-gpt63-low/results.jsonl --extra out-gpt63/results.jsonl \
+      --extra out-gpt63-max/results.jsonl
 
 Stdlib-only. Reads out/results.jsonl and out-live/results.jsonl, plus any
 --extra inputs, then writes
@@ -40,6 +42,9 @@ MODELS = [
     ("glm-5.4", "GLM 5.4 (max)", "#1cc7b8"),
     ("glm-5.4-low", "GLM 5.4 (low)", "#7ad9cf"),
     ("amazon-ergo", "Amazon Ergo-1.0", "#8250df"),
+    ("gpt-6.3-astra-low", "GPT-6.3 Astra (low)", "#f09bcb"),
+    ("gpt-6.3-astra", "GPT-6.3 Astra (medium)", "#d9479c"),
+    ("gpt-6.3-astra-max", "GPT-6.3 Astra (max)", "#9e1a60"),
     ("claude-opus-5.5", "Claude Opus 5.5", "#388bfd"),
     ("claude-fable-5-2", "Claude Fable 5.2", "#d29922"),
 ]
@@ -215,6 +220,17 @@ def localized_text(language: str, summary: dict[str, dict], sources: str) -> dic
     return text
 
 
+def wrap_footer(text: str, limit: int = 170) -> list[str]:
+    """Split a long source footer at its ' + ' separators so no line exceeds `limit` characters."""
+    lines: list[str] = []
+    for part in text.split(" + "):
+        if lines and len(lines[-1]) + 3 + len(part) <= limit:
+            lines[-1] += " + " + part
+        else:
+            lines.append(part if not lines else "+ " + part)
+    return lines
+
+
 def repo_path(path: Path) -> str:
     try:
         return path.resolve().relative_to(DEMO.resolve()).as_posix()
@@ -244,14 +260,19 @@ def points_for(scores: list[float], cx: float, cy: float, radius: float) -> str:
 def render_svg(summary: dict[str, dict], language: str = "en",
                sources: str = "out/results.jsonl + out-live/results.jsonl") -> str:
     t = localized_text(language, summary, sources)
-    width, height = 1200, 760
-    cx, cy, radius = 415, 410, 225
+    model_count = len(summary)
+    sources_lines = wrap_footer(t["footer2"])
+    extra_footer = 23 * (len(sources_lines) - 1)
+    # Up to seven models fit the 760-px canvas; each further legend entry adds one 56-px row,
+    # each further source-footer line one 23-px row.
+    width, height = 1200, 760 + 56 * max(0, model_count - 7) + extra_footer
+    cx, cy, radius = 415, 410 + (height - extra_footer - 760) // 2, 225
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" role="img" aria-labelledby="chart-title chart-desc">',
         f'<title id="chart-title">{esc(t["title"])}</title>',
         f'<desc id="chart-desc">{esc(t["desc"])}</desc>',
-        '<rect width="1200" height="760" fill="#ffffff"/>',
+        f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
         '<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC",'
         '"Microsoft YaHei",sans-serif;fill:#17212b}.muted{fill:#52606d}.small{font-size:12px}'
         '.axis-label{font-size:14px;font-weight:650}.axis-cn{font-size:12px;fill:#52606d}'
@@ -297,10 +318,9 @@ def render_svg(summary: dict[str, dict], language: str = "en",
         f'<text x="770" y="140" font-size="15" font-weight="700">{esc(t["scores_title"])}</text>',
         f'<text x="770" y="162" class="muted small">{esc(t["scores_axes"])}</text>',
     ]
-    model_count = len(summary)
     y = 205 if model_count <= 6 else 190
     legend_step = 82 if model_count <= 4 else 68 if model_count == 5 else 55 if model_count == 6 else 56
-    divider = 525 if model_count <= 4 else 545 if model_count <= 6 else 585
+    divider = 525 if model_count <= 4 else 545 if model_count <= 6 else 585 + 56 * (model_count - 7)
     for key, _, _ in MODELS:
         if key not in summary:
             continue
@@ -319,8 +339,9 @@ def render_svg(summary: dict[str, dict], language: str = "en",
         f'<text x="770" y="{divider + 52}" class="muted small">{esc(t["eff_formula"])}</text>',
         f'<text x="770" y="{divider + 72}" class="muted small">{esc(t["eff_economy"])}</text>',
         f'<text x="770" y="{divider + 92}" class="muted small">{esc(t["eff_finish"])}</text>',
-        f'<text x="42" y="704" class="muted small">{esc(t["footer1"])}</text>',
-        f'<text x="42" y="727" class="muted small">{esc(t["footer2"])}</text>',
+        f'<text x="42" y="{height - 56 - extra_footer}" class="muted small">{esc(t["footer1"])}</text>',
+        *(f'<text x="42" y="{height - 33 - extra_footer + 23 * i}" class="muted small">{esc(line)}</text>'
+          for i, line in enumerate(sources_lines)),
         '</svg>',
     ]
     return "\n".join(out) + "\n"

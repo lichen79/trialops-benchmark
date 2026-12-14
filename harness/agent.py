@@ -3,7 +3,9 @@
 Open-weight models: Bedrock's OpenAI-compatible Chat Completions surface, reached through the
 local SigV4 signing proxy (http://127.0.0.1:8787/v1). Proprietary references (Claude): Bedrock
 Converse, because Claude is not served on the OpenAI surface; `ConverseAdapter` translates the
-same messages and tool schemas, so the loop, prompt, tools and limits are unchanged.
+same messages and tool schemas, so the loop, prompt, tools and limits are unchanged. GPT-6.3 Astra:
+Bedrock's OpenAI Responses API through the same proxy, because its Chat Completions surface rejects
+function tools for that model; `ResponsesAdapter` translates the same way.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from pathlib import Path
 import httpx
 
 PROXY = "http://127.0.0.1:8787/v1/chat/completions"
+PROXY_RESPONSES = "http://127.0.0.1:8787/v1/responses"
 REGION = "us-west-2"
 MAX_CALLS = 30          # model calls per run
 MAX_WALL_S = 20 * 60    # wall clock per run
@@ -134,6 +137,68 @@ def _replayable(arguments: str) -> str:
         return arguments or "{}"
     except json.JSONDecodeError:
         return "{}"
+
+
+class ResponsesAdapter:
+    """Bedrock's OpenAI Responses API, for a model whose Chat Completions surface refuses function tools
+    (GPT-6.3 Astra: "To use function tools, use /v1/responses"). Stateless (`store: false`), and every request
+    carries the visible history only, as with every other adapter: the assistant's text with its `phase`, its
+    function calls and the tool results. The encrypted reasoning items the API returns are metered (their
+    tokens are output tokens) but never sent back, because no model's reasoning re-enters the history here."""
+
+    def __init__(self, model_id: str, *, reasoning_effort: str):
+        self.model_id = model_id
+        self.reasoning_effort = reasoning_effort
+        self.tools = [{"type": "function", **t["function"]} for t in TOOLS]
+        self.http = httpx.Client(timeout=httpx.Timeout(600.0, connect=10.0))
+
+    @staticmethod
+    def _input(messages: list[dict]) -> list[dict]:
+        items: list[dict] = []
+        for m in messages:
+            if m["role"] == "assistant":
+                items.extend(m["output"])
+            elif m["role"] == "tool":
+                items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": m["content"]})
+            else:
+                items.append({"role": m["role"], "content": m["content"]})
+        return items
+
+    def call(self, messages: list[dict]) -> Reply:
+        body = {"model": self.model_id, "input": self._input(messages), "tools": self.tools, "tool_choice": "auto",
+                "store": False, "max_output_tokens": MAX_TOKENS, "reasoning": {"effort": self.reasoning_effort}}
+        r = self.http.post(PROXY_RESPONSES, json=body, headers={"content-type": "application/json"})
+        if r.status_code != 200:
+            raise ApiError(r.status_code, r.text)
+        j = r.json()
+        if j.get("status") == "failed":
+            raise ApiError(r.status_code, json.dumps(j.get("error")))
+        texts, calls, visible = [], [], []
+        for item in j.get("output") or []:
+            if item["type"] == "message":
+                text = "".join(c.get("text", "") for c in item.get("content") or [] if c.get("type") == "output_text")
+                if text:
+                    texts.append(text)
+                    visible.append({"role": "assistant", "content": text} | ({"phase": item["phase"]} if item.get("phase") else {}))
+            elif item["type"] == "function_call":
+                arguments = item.get("arguments") or ""
+                calls.append({"id": item["call_id"], "name": item["name"], "arguments": arguments})
+                visible.append({"type": "function_call", "call_id": item["call_id"], "name": item["name"],
+                                "arguments": _replayable(arguments)})
+        u = j.get("usage") or {}
+        idet = u.get("input_tokens_details") or {}
+        odet = u.get("output_tokens_details") or {}
+        usage = {"input": u.get("input_tokens", 0) or 0, "output": u.get("output_tokens", 0) or 0,
+                 "reasoning": odet.get("reasoning_tokens", 0) or 0,
+                 "cache_read": idet.get("cached_tokens", 0) or 0,
+                 "cache_write": idet.get("cache_write_tokens", 0) or 0}
+        reason = (j.get("incomplete_details") or {}).get("reason")
+        finish = f"{j.get('status', '')}:{reason}" if reason else j.get("status", "")
+        return Reply("\n".join(texts).strip(), calls, usage, {"output": visible}, finish)
+
+    @staticmethod
+    def assistant_message(reply: Reply) -> dict:
+        return OpenAIAdapter.assistant_message(reply) | {"output": reply.raw_message["output"]}
 
 
 class ConverseAdapter:

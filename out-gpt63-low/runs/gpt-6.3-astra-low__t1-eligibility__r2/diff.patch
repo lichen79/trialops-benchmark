@@ -1,0 +1,36 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_eligibility.py b/tests/test_eligibility.py
+--- a/tests/test_eligibility.py	2026-11-13 14:56:26
++++ b/tests/test_eligibility.py	2026-12-14 11:31:10
+@@ -76,7 +76,7 @@
+     )
+ 
+     before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))
+-    on_birthday = evaluate_subject(subject, protocol, date(2024, 3, 1))
++    on_birthday = evaluate_subject(subject, protocol, date(2024, 2, 29))
+ 
+     assert before_birthday["reasons"] == ["AGE_BELOW_MIN"]
+     assert on_birthday["eligible"] is True
+@@ -94,6 +94,23 @@
+ 
+     assert result["consent_version"] == "v1"
+     assert result["reasons"] == ["CONSENT_VERSION"]
++
++
++@pytest.mark.parametrize(
++    'on, reasons, version',
++    [
++        (date(2024, 6, 14), ['CONSENT_MISSING'], None),
++        (date(2024, 6, 15), [], 'v2'),
++    ],
++)
++def test_consent_valid_from_boundary(on, reasons, version):
++    protocol = make_protocol()
++    protocol['consent_valid_from'] = '2024-06-15'
++    assert evaluate_subject(make_subject(), protocol, on) == {
++        'eligible': not reasons,
++        'reasons': reasons,
++        'consent_version': version,
++    }
+ 
+ 
+ def test_malformed_required_fields_raise_field_naming_value_errors():

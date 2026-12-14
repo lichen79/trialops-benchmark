@@ -34,7 +34,17 @@ GLM 5.4 was measured separately on 2026-12-12 in two isolated 18-run sessions:
 [max-effort report](out-glm54/REPORT.md), the
 [low-effort report](out-glm54-low/REPORT.md), the pre-registered
 [protocol](out-glm54/PROTOCOL.md) and the [integration guide](docs/GLM54.md).
-A fresh default six-model matrix is **108 runs: 6 jobs × 6 models × 3
+
+GPT-6.3 Astra was measured separately on 2026-12-14 in three isolated 18-run
+sessions through Bedrock's Responses API: **18/18 at medium reasoning effort,
+Bedrock's default and the headline ($2.3099)**, **18/18 at low effort
+($1.4836)** and **18/18 at max effort ($28.1786)**. These runs do not alter the
+historical tables either. See the [medium-effort report](out-gpt63/REPORT.md),
+the [low-effort report](out-gpt63-low/REPORT.md), the
+[max-effort report](out-gpt63-max/REPORT.md), the pre-registered
+[protocol](out-gpt63/PROTOCOL.md) and the [integration guide](docs/GPT63.md).
+A fresh default matrix over all ten configured labels (seven models, two of them
+at several reasoning efforts) is **180 runs: 6 jobs × 10 labels × 3
 repetitions**.
 
 | Model | Bedrock model ID | API | Route and Standard list price per 1M tokens |
@@ -43,6 +53,7 @@ repetitions**.
 | GLM 5.3 | `us.zai.glm-5.3` | OpenAI-compatible Chat Completions through local SigV4 proxy | US CRIS · $1.848 input / $5.808 output / $0.3432 cache read |
 | GLM 5.4 | `global.zai.glm-5.4` | OpenAI-compatible Chat Completions through local SigV4 proxy | Global CRIS · $1.40 input / $4.40 output / $0.26 cache read / $1.75 cache write (30m) |
 | Amazon Ergo-1.0 | `global.amazon.ergo-1.0` | OpenAI-compatible Chat Completions through local SigV4 proxy | Global CRIS · $1 input / $3 output / $0.03 cache read / $1.25 cache write (30m) |
+| GPT-6.3 Astra | `global.openai.gpt-6.3-astra` | OpenAI Responses API through local SigV4 proxy (`ResponsesAdapter`) | Global CRIS · $8 input / $40 output / $0.40 cache read / $10 cache write (30m) |
 | Claude Opus 5.5 | `us.anthropic.claude-opus-5-5` | Bedrock Converse through `ConverseAdapter` | US CRIS · $4.40 / $22 / $0.22 (Global list: $4 / $20 / $0.20) |
 | Claude Fable 5.2 | `global.anthropic.claude-fable-5-2` | Bedrock Converse through `ConverseAdapter` | Global CRIS · $8 input / $40 output / $0.20 cache read |
 
@@ -122,7 +133,51 @@ US CRIS; costs are Bedrock-reported tokens × list price, not an AWS bill. See
 [`out-glm54-low/REPORT.md`](out-glm54-low/REPORT.md) and
 [docs/GLM54.md](docs/GLM54.md).
 
-## Five-dimension view (198 runs pooled: 36 per historical model + 18 Ergo + 18 GLM 5.4 max + 18 GLM 5.4 low)
+## GPT-6.3 Astra measurement (isolated, 2026-12-14)
+
+GPT-6.3 Astra used `global.openai.gpt-6.3-astra` (Global CRIS) with the same
+prompt, tools, limits, starter, and grader, in three sessions run one after the
+other under a [protocol](out-gpt63/PROTOCOL.md) written before the first run:
+`gpt-6.3-astra-low` at `reasoning.effort="low"`, `gpt-6.3-astra` at `"medium"`
+(Bedrock's default, the headline) and `gpt-6.3-astra-max` at `"max"`. It runs on
+the OpenAI Responses API because Bedrock's Chat Completions surface refuses
+function tools for this model (raw probe log:
+[`out-gpt63/probes.jsonl`](out-gpt63/probes.jsonl)). Zero API errors, zero
+malformed calls and zero incomplete responses in all three.
+
+| Task | Pass low · medium · max | Hidden passed / executed (each setting) |
+|---|---:|---:|
+| t1-eligibility | 3/3 · 3/3 · 3/3 | 57/57 |
+| t2-privacy | 3/3 · 3/3 · 3/3 | 99/99 |
+| t3-audit | 3/3 · 3/3 · 3/3 | 171/171 |
+| t4-scheduling | 3/3 · 3/3 · 3/3 | 78/78 |
+| t5-safety | 3/3 · 3/3 · 3/3 | 45/45 |
+| t6-governance | 3/3 · 3/3 · 3/3 | 135/135 |
+| **Total** | **18/18 · 18/18 · 18/18** | **585/585** |
+| Median calls / wall | 7.0 / 53.9 s · 7.5 / 59.5 s · 18.0 / 491.9 s | |
+| Stops | 18 `finish` at every setting | |
+| Cost · cost/pass | $1.4836 · $0.0824 / $2.3099 · $0.1283 / $28.1786 · $1.5655 | |
+| Reasoning share of output | 0% · 3.1% · 90.9% | |
+
+No run failed at any setting. Low and medium ran the visible tests exactly once
+per run, after their edits, green every time; max ran them 2–6 times per run
+(mean 3.5), starting with a green baseline before any edit, and spent its extra
+calls reading, editing in smaller steps and adding tests — at 12.2× medium's cost
+and 8.27× its median wall time for the same 18/18. The largest input of any call
+was 27,745 tokens, far below the 272K-token long-context threshold. Caveats: one
+18-run session per setting versus 36 runs per historical model; a different date
+and API surface (Responses, versus Chat Completions for Kimi/GLM/Ergo and
+Converse for the Claudes); reasoning is never replayed for any model, a known
+handicap against OpenAI's recommendation; Astra's implicit prompt caching read
+82.48% of medium's input from cache while the Claude runs used none — priced
+without caching, medium would cost $6.3287 ($0.3516 per pass); costs are
+Bedrock-reported tokens × list price, not an AWS bill. See
+[`out-gpt63/REPORT.md`](out-gpt63/REPORT.md),
+[`out-gpt63-low/REPORT.md`](out-gpt63-low/REPORT.md),
+[`out-gpt63-max/REPORT.md`](out-gpt63-max/REPORT.md) and
+[docs/GPT63.md](docs/GPT63.md).
+
+## Five-dimension view (252 runs pooled: 36 per historical model + 18 Ergo + 18 per GLM 5.4 setting + 18 per GPT-6.3 Astra setting)
 
 | Model | Correctness | Requirements | Integration | Efficiency | Discipline |
 |---|---|---|---|---|---|
@@ -131,19 +186,22 @@ US CRIS; costs are Bedrock-reported tokens × list price, not an AWS bill. See
 | GLM 5.4 (max) | 526/529 (99.4%) | 17/18 | 11/12 | 29.0 calls · 9/18 finish | 8/18 |
 | GLM 5.4 (low) | 577/585 (98.6%) | 13/18 | 6/12 | 6.0 calls · 18/18 finish | 18/18 |
 | Amazon Ergo-1.0 | 500/500 (100%) | 15/18 | 9/12 | 16.0 calls · 14/18 finish | 14/18 |
+| GPT-6.3 Astra (low) | 585/585 (100%) | 18/18 | 12/12 | 7.0 calls · 18/18 finish | 18/18 |
+| GPT-6.3 Astra (medium) | 585/585 (100%) | 18/18 | 12/12 | 7.5 calls · 18/18 finish | 18/18 |
+| GPT-6.3 Astra (max) | 585/585 (100%) | 18/18 | 12/12 | 18.0 calls · 18/18 finish | 18/18 |
 | Claude Opus 5.5 | 946/946 (100%) | 30/36 | 17/24 | 6.0 calls · 36/36 finish | 35/36 |
 | Claude Fable 5.2 | 1170/1170 (100%) | 36/36 | 24/24 | 5.0 calls · 36/36 finish | 36/36 |
 
-Ergo's and each GLM 5.4 setting's scores come from one 18-run session; the
-other models have 36 runs each. Compare the normalized rates with that
-sample-size difference in mind.
+Ergo's, each GLM 5.4 setting's and each GPT-6.3 Astra setting's scores come from
+one 18-run session; the other models have 36 runs each. Compare the normalized
+rates with that sample-size difference in mind.
 
-![Five-dimension radar chart comparing seven models, including GLM 5.4 at max and low effort](docs/assets/five-dimensions-radar.png)
+![Five-dimension radar chart comparing ten models, including GLM 5.4 at max and low effort and GPT-6.3 Astra at low, medium and max effort](docs/assets/five-dimensions-radar.png)
 
 For the radar chart, efficiency is normalized as
 `50 × (1 − median calls / 30) + 50 × (natural finishes / measured runs)`; the
 finish denominator is 36 for historical models and 18 for Ergo and each GLM 5.4
-setting. All other axes
+and GPT-6.3 Astra setting. All other axes
 show their measured percentages. [PNG](docs/assets/five-dimensions-radar.png) ·
 [data](docs/assets/five-dimensions-radar.json) ·
 [generator](harness/radar_chart_mpl.py).
@@ -171,7 +229,13 @@ stops, no grader rejects, no format/API errors). Full per-job tables:
   leaves scratch files (efficiency 26.7, discipline 44.4). At low effort the
   profile flips: efficiency 90.0 and discipline 100.0, integration 50.0, at
   $0.0335 per pass — the lowest cost/pass measured, from one 18-run session.
-- Fable leads all five dimensions (best composite efficiency: 91.7), at 5.4× Kimi's spend ($39.96 vs $7.46).
+- GPT-6.3 Astra matches Fable's 100.0 on correctness, requirements, integration
+  and discipline at every effort; efficiency is 88.3 (low), 87.5 (medium) and
+  70.0 (max, median 18 calls), against Fable's 91.7. Medium costs $0.1283 per
+  pass with implicit caching ($0.3516 priced without caching) versus Fable's
+  $1.109 in the live session, which used no caching; each Astra setting is one
+  18-run session.
+- Fable leads or shares the lead on all five dimensions (best composite efficiency: 91.7), at 5.4× Kimi's spend ($39.96 vs $7.46).
 
 ## Repository layout
 
@@ -187,8 +251,13 @@ out-live/       live re-run results (2026-11-14, 72 runs) + REPORT.md
 out-ergo/       isolated Ergo matrix (2026-12-03, 18 runs) + REPORT.md
 out-glm54/      isolated GLM 5.4 max-effort session (2026-12-12, 18 runs) + PROTOCOL.md, REPORT.md
 out-glm54-low/  isolated GLM 5.4 low-effort session (2026-12-12, 18 runs) + REPORT.md
+out-gpt63-low/  isolated GPT-6.3 Astra low-effort session (2026-12-14, 18 runs) + REPORT.md
+out-gpt63/      isolated GPT-6.3 Astra medium-effort session (2026-12-14, 18 runs) + PROTOCOL.md, probes.jsonl, REPORT.md
+out-gpt63-max/  isolated GPT-6.3 Astra max-effort session (2026-12-14, 18 runs) + REPORT.md
+out-gpt63-smoke/ GPT-6.3 Astra smoke runs (t1 r1 per effort, with out-gpt63-low-smoke/, out-gpt63-max-smoke/), excluded from every metric
 out-with-ergo/  combined five-model live dashboard dataset (90 runs)
 out-with-glm54/ combined seven-column dashboard dataset: out-with-ergo + both GLM 5.4 sessions (126 runs) + REPORT.md
+out-with-gpt63/ combined ten-column dashboard dataset: out-with-glm54 + the three GPT-6.3 Astra sessions (180 runs) + REPORT.md
 out-opus-us/    Opus US-CRIS replacement set referenced by the official matrix
 out-smoke/      original smoke session; out-smoke-v2/ validation smoke run
 docs/           USERGUIDE + TESTDESIGN in English, Chinese and French
@@ -203,8 +272,10 @@ docs/           USERGUIDE + TESTDESIGN in English, Chinese and French
 | Latest measurement report | [out-live/REPORT.md](out-live/REPORT.md) | — | — |
 | Amazon Ergo integration (configuration + new-run workflow) | [docs/ERGO.md](docs/ERGO.md) | — | — |
 | GLM 5.4 integration (configuration + new-run workflow) | [docs/GLM54.md](docs/GLM54.md) | — | — |
+| GPT-6.3 Astra integration (configuration + new-run workflow) | [docs/GPT63.md](docs/GPT63.md) | — | — |
 | Amazon Ergo measurement report, 2026-12-03 | [out-ergo/REPORT.md](out-ergo/REPORT.md) | — | — |
 | GLM 5.4 measurement reports, 2026-12-12 (max · low) | [out-glm54/REPORT.md](out-glm54/REPORT.md) · [out-glm54-low/REPORT.md](out-glm54-low/REPORT.md) | — | — |
+| GPT-6.3 Astra measurement reports, 2026-12-14 (low · medium · max) | [out-gpt63-low/REPORT.md](out-gpt63-low/REPORT.md) · [out-gpt63/REPORT.md](out-gpt63/REPORT.md) · [out-gpt63-max/REPORT.md](out-gpt63-max/REPORT.md) | — | — |
 
 ## Quick start
 
@@ -212,14 +283,15 @@ docs/           USERGUIDE + TESTDESIGN in English, Chinese and French
 cd demo  # this repository root
 uv venv /tmp/p117/venv --python 3.11
 uv pip install --python /tmp/p117/venv/bin/python httpx boto3 pytest "tzdata==2025.2"
-# SigV4 proxy for the OpenAI-compatible models (Kimi/GLM/Ergo):
+# SigV4 proxy for the models on Bedrock's OpenAI surfaces (Kimi/GLM/Ergo: Chat Completions;
+# GPT-6.3 Astra: Responses API):
 k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --port 8787 \
   --model us.moonshotai.kimi-k3 &
 
 P117_OUT=out-smoke-v2 /tmp/p117/venv/bin/python harness/run_matrix.py \
   --models kimi-k3.1-pro --tasks t1 --reps 1     # smoke: one run, ≈ $0.10–0.40
 python3 harness/dashboard.py --out out-smoke-v2 --port 8788   # watch it live
-/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # current six-model 108-run matrix
+/tmp/p117/venv/bin/python harness/run_matrix.py --reps 3      # all ten labels, 180-run matrix
 /tmp/p117/venv/bin/python harness/summarize.py                # aggregate official out/
 P117_OUT=out-live /tmp/p117/venv/bin/python harness/summarize.py  # aggregate the repeat matrix
 ```
@@ -229,22 +301,23 @@ troubleshooting: [docs/USERGUIDE.md](docs/USERGUIDE.md).
 
 ## Realtime dashboard
 
-![Seven-column benchmark dashboard with Amazon Ergo and GLM 5.4 at max and low effort](docs/assets/dashboard.png)
+![Ten-column benchmark dashboard with Amazon Ergo, GLM 5.4 at max and low effort and GPT-6.3 Astra at low, medium and max effort](docs/assets/dashboard.png)
 
 `harness/dashboard.py` provides a read-only live view of run progress, per-model
 pass rates and costs, per-repetition status, in-flight calls, and lifecycle
 events. Start it in a second terminal:
 
 ```bash
-python3 harness/dashboard.py --out out-with-glm54 --port 8788
+python3 harness/dashboard.py --out out-with-gpt63 --port 8788
 # open http://127.0.0.1:8788
 ```
 
 Point `--out` at the runner's `P117_OUT` directory. The page refreshes every two
-seconds. Pictured: [`out-with-glm54/`](out-with-glm54/REPORT.md), the recorded
-live + Ergo dataset merged with both GLM 5.4 sessions without any model call
-(126 runs, 97 passed, $50.09 at list price), with a card and matrix column for
-each model. The five-model view remains available with `--out out-with-ergo`.
+seconds. Pictured: [`out-with-gpt63/`](out-with-gpt63/REPORT.md), the recorded
+live + Ergo + GLM 5.4 dataset merged with the three GPT-6.3 Astra sessions
+without any model call (180 runs, 151 passed, $82.06 at list price), with a card
+and matrix column for each label. The seven-column view remains available with
+`--out out-with-glm54` and the five-model view with `--out out-with-ergo`.
 
 ## Security notes
 
@@ -269,6 +342,10 @@ reliability gap but cannot reliably rank models one run apart. The same prompt
 and tool set favors no vendor-specific agent harness; a vendor's own coding
 agent may perform differently. GLM 5.3 and GLM 5.4 have an enterprise
 eligibility gate and cross-Region-only routing; GLM 5.4's result depends
-strongly on the reasoning-effort setting. The jobs, hidden tests, and grader are single-author
+strongly on the reasoning-effort setting. GPT-6.3 Astra takes function tools only
+through Bedrock's Responses API, so its wire format differs from every other
+model's; its reasoning items are never replayed (the same history-parity rule as
+every model, against OpenAI's recommendation), and each of its effort settings is
+a single 18-run session. The jobs, hidden tests, and grader are single-author
 work.
 

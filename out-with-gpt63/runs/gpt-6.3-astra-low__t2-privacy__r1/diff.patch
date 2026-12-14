@@ -1,0 +1,92 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_privacy.py b/tests/test_privacy.py
+--- a/tests/test_privacy.py	2026-11-13 14:56:26
++++ b/tests/test_privacy.py	2026-12-14 11:32:19
+@@ -6,7 +6,56 @@
+ 
+ import pytest
+ 
+-from trialops.privacy import export_subjects
++from datetime import datetime
++from trialops.governance import apply_reuse_action
++from trialops.privacy import execute_reuse_export, export_subjects
++
++
++NOW = datetime.fromisoformat('2024-06-16T01:00:00+03:00')
++
++
++@pytest.fixture
++def approved():
++    draft = {
++        'status': 'draft', 'history': [], 'requester': 'a', 'reviewer': 'b',
++        'purpose': 'research', 'retention_until': '2024-06-15',
++        'metadata': {'representative': True, 'complete': True, 'quality_score': 1},
++        'privacy_plan': {
++            'algorithm': 'hmac-sha256', 'domain': 'research',
++            'fields': ['pseudonym', 'country', 'birth_year', 'visits'],
++        },
++    }
++    submitted = apply_reuse_action(draft, 'submit', 'a', NOW)
++    return apply_reuse_action(submitted, 'approve', 'b', NOW)
++
++
++def test_governed_export(approved):
++    records = [make_subject(), make_subject('subject-two', country='México')]
++    expected = export_subjects(records, purpose='research', secret='test-secret', on=ON)
++    assert expected['manifest']['sha256'] == hashlib.sha256(canonical(expected['rows']).encode()).hexdigest()
++    result = execute_reuse_export(approved, reversed(records), actor='a', secret='test-secret', now=NOW)
++    assert result['execution_result'] == expected
++    assert result['status'] == 'executed'
++    assert result['history'] == approved['history'] + [
++        {'action': 'execute', 'actor': 'a', 'at': '2024-06-15T22:00:00Z'}
++    ]
++    for private in ('subject-one', 'subject-two', 'test-secret', 'Fictional Person', 'person@example.test', '1990-04-03'):
++        assert private not in canonical(result)
++    stream = iter(records)
++    with pytest.raises(ValueError, match='^INVALID_STATE$'):
++        execute_reuse_export(result, stream, actor='a', secret='test-secret', now=NOW)
++    assert list(stream) == records
++
++
++def test_execution_rollback(approved):
++    original = deepcopy(approved)
++    record = make_subject()
++    stream = iter([record, record])
++    with pytest.raises(PermissionError, match='^REQUESTER_REQUIRED$'):
++        execute_reuse_export(approved, stream, actor='b', secret='test-secret', now=NOW)
++    with pytest.raises(ValueError, match='^EXECUTION_FAILED$'):
++        execute_reuse_export(approved, stream, actor='a', secret='test-secret', now=NOW)
++    assert approved == original
+ 
+ 
+ ON = date(2024, 6, 15)
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/privacy.py b/trialops/privacy.py
+--- a/trialops/privacy.py	2026-11-13 20:17:29
++++ b/trialops/privacy.py	2026-12-14 11:32:02
+@@ -1,7 +1,9 @@
+ """Purpose-scoped, pseudonymized exports of fictional subject records."""
+ 
+ from collections.abc import Iterable, Mapping
+-from datetime import date, datetime
++from datetime import date, datetime, timezone
++
++from . import governance
+ from typing import Any
+ import hashlib
+ import hmac
+@@ -140,5 +142,16 @@
+             "sha256": hashlib.sha256(canonical_rows).hexdigest(),
+         },
+     }
++
++
++def execute_reuse_export(request, subjects, *, actor, secret, now):
++    """Read subjects only after governance authorizes execution."""
++    def execute(snapshot):
++        return export_subjects(
++            subjects, purpose=snapshot["purpose"], secret=secret,
++            on=now.astimezone(timezone.utc).date(),
++        )
++
++    return governance.apply_reuse_action(request, "execute", actor, now, executor=execute)
+ 
+ 

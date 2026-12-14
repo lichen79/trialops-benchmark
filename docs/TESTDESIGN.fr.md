@@ -229,7 +229,7 @@ statut de chaque répétition, appels en vol, coûts et événements de cycle de
 à l'adresse `http://127.0.0.1:8788` (commande :
 `python3 harness/dashboard.py --out out-live --port 8788`).
 
-![Tableau de bord montrant le jeu enregistré live + Ergo combiné aux deux sessions GLM 5.4 (sept colonnes)](assets/dashboard.png)
+![Tableau de bord montrant le jeu enregistré live + Ergo + GLM 5.4 combiné aux trois sessions GPT-6.3 Astra (dix colonnes)](assets/dashboard.png)
 
 ## 7. Ce que montrent les deux matrices mesurées
 
@@ -779,9 +779,10 @@ ou supprimant des tests, en ajoutant des skips/xfails ou en réglant la collecte
 
 ### 9.3 Ajouter un modèle (checklist)
 
-1. `harness/run_matrix.py:MODELS` — label → (`openai` | `converse`, ID modèle
-   Bedrock, options d'adaptateur). Les modèles compatibles OpenAI passent par le
-   proxy SigV4 ; les modèles de classe Claude par Converse. Utiliser les options
+1. `harness/run_matrix.py:MODELS` — label → (`openai` | `responses` |
+   `converse`, ID modèle Bedrock, options d'adaptateur). Les modèles compatibles
+   OpenAI passent par le proxy SigV4 (Chat Completions, ou l'API Responses quand
+   Chat Completions refuse les outils) ; les modèles de classe Claude par Converse. Utiliser les options
    pour les paramètres de jetons ou d'effort de raisonnement propres au modèle.
 2. `harness/meter.py:PRICES` — le tarif **de la route que vous appellerez** (§6).
 3. Confirmer l'accès au modèle en us-west-2 (Console → Bedrock) et, pour les

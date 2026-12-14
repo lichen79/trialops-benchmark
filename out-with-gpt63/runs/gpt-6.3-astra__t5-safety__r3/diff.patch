@@ -1,0 +1,56 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-14 11:41:53
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+ from datetime import datetime, timezone
++from itertools import permutations
+ 
+ import pytest
+ 
+@@ -51,6 +52,45 @@
+     ]
+     assert events == original
+     assert triage_events(events, now=deadline + deadline.resolution)[0]["overdue"]
++
++
++@pytest.mark.parametrize(
++    "lower, higher, deadline",
++    [
++        ("other", "other", "2024-02-09T08:00:00Z"),
++        ("other", "hospitalization", "2024-01-25T08:00:00Z"),
++        ("hospitalization", "life_threatening", "2024-01-17T08:00:00Z"),
++        ("life_threatening", "fatal", "2024-01-17T08:00:00Z"),
++    ],
++)
++def test_seriousness_and_deadline_are_independent_of_input_order(lower, higher, deadline):
++    events = [
++        event("R", seriousness=lower),
++        event("F", follow_up_of="R", seriousness=higher, onset="2024-01-12T00:00:00Z"),
++        event("G", follow_up_of="F", uncertain=True, source="site-a"),
++    ]
++    now = datetime.fromisoformat(deadline)
++    expected = triage_events(events, now=now)
++    case, = expected
++    assert case["seriousness"] == higher
++    assert case["report_by"] == deadline
++    assert case["overdue"] is False
++    for order in permutations(events):
++        assert triage_events(order, now=now) == expected
++
++
++@pytest.mark.parametrize(
++    "changes, code",
++    [
++        ({"seriousness": "unknown"}, "INVALID_SERIOUSNESS"),
++        ({"follow_up_of": ""}, "INVALID_FOLLOW_UP_OF"),
++        ({"follow_up_of": "B"}, "FOLLOW_UP_CYCLE"),
++        ({"follow_up_of": "A", "subject_pseudonym": "subject-002"}, "MIXED_CASE"),
++    ],
++)
++def test_invalid_follow_up_error_codes(changes, code):
++    with pytest.raises(ValueError, match=f"^{code}$"):
++        triage_events([event("A"), event("B", **changes)], now=datetime(2024, 1, 1, tzinfo=timezone.utc))
+ 
+ 
+ def test_cases_sort_by_onset_then_case_id():

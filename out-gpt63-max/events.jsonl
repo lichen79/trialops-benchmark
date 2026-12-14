@@ -1,0 +1,36 @@
+{"t": 1797244996.116, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t1-eligibility__r2", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 2}
+{"t": 1797244996.116, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t1-eligibility__r1", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 1}
+{"t": 1797244996.117, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t1-eligibility__r3", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 3}
+{"t": 1797245288.697, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t1-eligibility__r2", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 2, "passed": true, "stop": "finish", "calls": 19, "usd": 0.724442, "wall_s": 292.29}
+{"t": 1797245288.698, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t2-privacy__r2", "model": "gpt-6.3-astra-max", "task": "t2-privacy", "rep": 2}
+{"t": 1797245405.747, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t1-eligibility__r1", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 22, "usd": 1.10258, "wall_s": 409.36}
+{"t": 1797245405.747, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t2-privacy__r1", "model": "gpt-6.3-astra-max", "task": "t2-privacy", "rep": 1}
+{"t": 1797245546.723, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t1-eligibility__r3", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 3, "passed": true, "stop": "finish", "calls": 26, "usd": 1.479156, "wall_s": 550.28}
+{"t": 1797245546.723, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t2-privacy__r3", "model": "gpt-6.3-astra-max", "task": "t2-privacy", "rep": 3}
+{"t": 1797246056.535, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t2-privacy__r1", "model": "gpt-6.3-astra-max", "task": "t2-privacy", "rep": 1, "passed": true, "stop": "finish", "calls": 15, "usd": 2.041493, "wall_s": 650.42}
+{"t": 1797246056.535, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t3-audit__r1", "model": "gpt-6.3-astra-max", "task": "t3-audit", "rep": 1}
+{"t": 1797246282.807, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t2-privacy__r2", "model": "gpt-6.3-astra-max", "task": "t2-privacy", "rep": 2, "passed": true, "stop": "finish", "calls": 18, "usd": 2.987506, "wall_s": 993.75}
+{"t": 1797246282.807, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t3-audit__r2", "model": "gpt-6.3-astra-max", "task": "t3-audit", "rep": 2}
+{"t": 1797246429.297, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t3-audit__r1", "model": "gpt-6.3-astra-max", "task": "t3-audit", "rep": 1, "passed": true, "stop": "finish", "calls": 16, "usd": 1.085744, "wall_s": 372.4}
+{"t": 1797246429.297, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t4-scheduling__r1", "model": "gpt-6.3-astra-max", "task": "t4-scheduling", "rep": 1}
+{"t": 1797246593.13, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t3-audit__r2", "model": "gpt-6.3-astra-max", "task": "t3-audit", "rep": 2, "passed": true, "stop": "finish", "calls": 12, "usd": 0.946214, "wall_s": 309.98}
+{"t": 1797246593.13, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t4-scheduling__r2", "model": "gpt-6.3-astra-max", "task": "t4-scheduling", "rep": 2}
+{"t": 1797246639.896, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t2-privacy__r3", "model": "gpt-6.3-astra-max", "task": "t2-privacy", "rep": 3, "passed": true, "stop": "finish", "calls": 19, "usd": 3.166854, "wall_s": 1092.83}
+{"t": 1797246639.897, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t3-audit__r3", "model": "gpt-6.3-astra-max", "task": "t3-audit", "rep": 3}
+{"t": 1797246912.343, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t4-scheduling__r1", "model": "gpt-6.3-astra-max", "task": "t4-scheduling", "rep": 1, "passed": true, "stop": "finish", "calls": 18, "usd": 1.408773, "wall_s": 482.75}
+{"t": 1797246912.343, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t5-safety__r1", "model": "gpt-6.3-astra-max", "task": "t5-safety", "rep": 1}
+{"t": 1797246977.042, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t3-audit__r3", "model": "gpt-6.3-astra-max", "task": "t3-audit", "rep": 3, "passed": true, "stop": "finish", "calls": 13, "usd": 0.967503, "wall_s": 336.85}
+{"t": 1797246977.042, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t4-scheduling__r3", "model": "gpt-6.3-astra-max", "task": "t4-scheduling", "rep": 3}
+{"t": 1797247005.214, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t4-scheduling__r2", "model": "gpt-6.3-astra-max", "task": "t4-scheduling", "rep": 2, "passed": true, "stop": "finish", "calls": 13, "usd": 1.285906, "wall_s": 411.78}
+{"t": 1797247005.214, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t5-safety__r2", "model": "gpt-6.3-astra-max", "task": "t5-safety", "rep": 2}
+{"t": 1797247337.466, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t5-safety__r1", "model": "gpt-6.3-astra-max", "task": "t5-safety", "rep": 1, "passed": true, "stop": "finish", "calls": 13, "usd": 1.225812, "wall_s": 424.81}
+{"t": 1797247337.466, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t6-governance__r1", "model": "gpt-6.3-astra-max", "task": "t6-governance", "rep": 1}
+{"t": 1797247414.24, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t5-safety__r2", "model": "gpt-6.3-astra-max", "task": "t5-safety", "rep": 2, "passed": true, "stop": "finish", "calls": 14, "usd": 1.09141, "wall_s": 408.69}
+{"t": 1797247414.24, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t6-governance__r2", "model": "gpt-6.3-astra-max", "task": "t6-governance", "rep": 2}
+{"t": 1797247478.429, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t4-scheduling__r3", "model": "gpt-6.3-astra-max", "task": "t4-scheduling", "rep": 3, "passed": true, "stop": "finish", "calls": 15, "usd": 1.597416, "wall_s": 501.05}
+{"t": 1797247478.429, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t5-safety__r3", "model": "gpt-6.3-astra-max", "task": "t5-safety", "rep": 3}
+{"t": 1797248062.401, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t6-governance__r1", "model": "gpt-6.3-astra-max", "task": "t6-governance", "rep": 1, "passed": true, "stop": "finish", "calls": 23, "usd": 2.086411, "wall_s": 724.63}
+{"t": 1797248071.594, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t5-safety__r3", "model": "gpt-6.3-astra-max", "task": "t5-safety", "rep": 3, "passed": true, "stop": "finish", "calls": 21, "usd": 1.630525, "wall_s": 592.89}
+{"t": 1797248071.594, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t6-governance__r3", "model": "gpt-6.3-astra-max", "task": "t6-governance", "rep": 3}
+{"t": 1797248086.25, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t6-governance__r2", "model": "gpt-6.3-astra-max", "task": "t6-governance", "rep": 2, "passed": true, "stop": "finish", "calls": 23, "usd": 2.005144, "wall_s": 671.72}
+{"t": 1797248576.458, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t6-governance__r3", "model": "gpt-6.3-astra-max", "task": "t6-governance", "rep": 3, "passed": true, "stop": "finish", "calls": 20, "usd": 1.345661, "wall_s": 504.44}

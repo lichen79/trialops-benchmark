@@ -1,0 +1,241 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-14 12:02:58
+@@ -1,9 +1,12 @@
+ from copy import deepcopy
+-from datetime import datetime, timedelta, timezone
++from datetime import date, datetime, timedelta, timezone
++import json
++from unittest.mock import ANY, patch
+ 
+ import pytest
+ 
+-from trialops.governance import apply_reuse_action
++from trialops.governance import apply_reuse_action, execute_reuse_export
++from trialops.privacy import export_subjects
+ 
+ 
+ NOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)
+@@ -156,6 +159,110 @@
+     assert approved == snapshot
+     assert approved["status"] == "approved"
+     assert approved["history"] == []
++
++
++@pytest.fixture
++def approved_request():
++    draft = request(purpose="research", retention_until="2025-01-01")
++    submitted = apply_reuse_action(draft, "submit", "alice", NOW)
++    return apply_reuse_action(submitted, "approve", "bob", NOW)
++
++
++@pytest.fixture
++def subject():
++    return {
++        "id": "private-subject-123",
++        "name": "Fictional Person",
++        "email": "person@example.test",
++        "birth_date": "1980-04-03",
++        "country": "NZ",
++        "visits": ["2024-12-01", "2024-11-01"],
++        "consents": [{"purpose": "research", "signed_on": "2025-01-01"}],
++        "purge_after": "2025-01-01",
++    }
++
++
++def test_export_delegates_once_and_uses_the_approved_snapshot(approved_request):
++    subjects = iter(())
++    with (
++        patch("trialops.governance.apply_reuse_action") as apply,
++        patch("trialops.privacy.export_subjects") as export,
++    ):
++        execute_reuse_export(
++            approved_request, subjects, actor="alice", secret="test-key", now=NOW
++        )
++        apply.assert_called_once_with(
++            approved_request, "execute", "alice", NOW, executor=ANY
++        )
++        export.assert_not_called()
++        executor = apply.call_args.kwargs["executor"]
++        executor({**approved_request, "purpose": "snapshot-purpose"})
++        export.assert_called_once_with(
++            subjects, purpose="snapshot-purpose", secret="test-key", on=date(2025, 1, 1)
++        )
++
++
++def test_execute_reuse_export_end_to_end_uses_utc_and_preserves_privacy(
++    approved_request, subject
++):
++    now = datetime(2025, 1, 2, 1, 30, tzinfo=timezone(timedelta(hours=2)))
++    secret = "private-export-key"
++    snapshot = deepcopy(approved_request)
++    expected = export_subjects([subject], purpose="research", secret=secret, on=NOW.date())
++    assert expected["manifest"]["count"] == 1
++    result = execute_reuse_export(
++        approved_request, iter([subject]), actor="alice", secret=secret, now=now
++    )
++
++    assert approved_request == snapshot
++    assert result == {
++        **snapshot,
++        "status": "executed",
++        "execution_result": expected,
++        "history": [
++            *snapshot["history"],
++            {"action": "execute", "actor": "alice", "at": "2025-01-01T23:30:00Z"},
++        ],
++    }
++    serialized = json.dumps(result)
++    assert secret not in serialized
++    for field in ("id", "name", "email", "birth_date"):
++        assert subject[field] not in serialized
++
++    untouched = iter([subject])
++    with pytest.raises(ValueError, match="^INVALID_STATE$"):
++        execute_reuse_export(result, untouched, actor="alice", secret=secret, now=now)
++    assert next(untouched) is subject
++
++
++@pytest.mark.parametrize(
++    ("actor", "now", "error", "code"),
++    [
++        ("bob", NOW, PermissionError, "REQUESTER_REQUIRED"),
++        ("alice", NOW + timedelta(days=1), ValueError, "RETENTION_EXPIRED"),
++        ("alice", NOW + timedelta(days=31), ValueError, "APPROVAL_EXPIRED"),
++        ("alice", NOW.replace(tzinfo=None), ValueError, "INVALID_NOW"),
++    ],
++)
++def test_rejected_export_never_reads_subjects(
++    approved_request, subject, actor, now, error, code
++):
++    subjects = iter([subject])
++    with pytest.raises(error, match=f"^{code}$"):
++        execute_reuse_export(approved_request, subjects, actor=actor, secret="", now=now)
++    assert next(subjects) is subject
++
++
++def test_export_failure_rolls_back_approved_request_and_history(approved_request, subject):
++    snapshot = deepcopy(approved_request)
++    subjects = [subject, deepcopy(subject)]
++    with pytest.raises(ValueError, match="^EXECUTION_FAILED$") as caught:
++        execute_reuse_export(
++            approved_request, subjects, actor="alice", secret="private-export-key", now=NOW
++        )
++    assert str(caught.value.__cause__) == "DUPLICATE_SUBJECT_ID"
++    assert approved_request == snapshot
++    assert "execution_result" not in approved_request
+ 
+ 
+ def test_expire_is_strict_and_appends_history_for_any_actor():
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_privacy.py b/tests/test_privacy.py
+--- a/tests/test_privacy.py	2026-11-13 14:56:26
++++ b/tests/test_privacy.py	2026-12-14 12:02:28
+@@ -72,15 +72,50 @@
+     assert subjects == original
+ 
+ 
+-def test_withdrawal_on_on_is_inactive_but_later_withdrawal_is_active():
++def test_utf8_export_is_deterministic_across_subject_and_visit_order():
++    purpose = "étude"
++    secret = "clé-秘密"
++    subjects = [
++        make_subject(
++            subject_id,
++            country="Côte d’Ivoire",
++            consents=[{"purpose": purpose, "signed_on": ON.isoformat()}],
++        )
++        for subject_id in ("subject-1", "subject-2")
++    ]
++    reordered = deepcopy(subjects[::-1])
++    for subject in reordered:
++        subject["visits"].reverse()
++
++    result = export_subjects(subjects, purpose=purpose, secret=secret, on=ON)
++    assert result == export_subjects(reordered, purpose=purpose, secret=secret, on=ON)
++    assert [row["pseudonym"] for row in result["rows"]] == sorted(
++        pseudonym(subject["id"], purpose=purpose, secret=secret) for subject in subjects
++    )
++    assert result["manifest"]["sha256"] == hashlib.sha256(
++        canonical(result["rows"]).encode("utf-8")
++    ).hexdigest()
++
++
++def test_consent_and_retention_boundaries():
+     withdrawn = make_subject("withdrawn")
+     withdrawn["consents"][0]["withdrawn_on"] = "2024-06-15"
+     active = make_subject("active")
+     active["consents"][0]["withdrawn_on"] = "2024-06-16"
+     expired = make_subject("expired", purge_after="2024-06-14")
++    pending = make_subject(
++        "pending",
++        consents=[
++            {"purpose": "other", "signed_on": "2024-06-14"},
++            {"purpose": "research", "signed_on": "2024-06-16"},
++        ],
++    )
+ 
+     result = export_subjects(
+-        [withdrawn, active, expired], purpose="research", secret="test-secret", on=ON
++        [withdrawn, active, expired, pending],
++        purpose="research",
++        secret="test-secret",
++        on=ON,
+     )
+ 
+     assert [row["pseudonym"] for row in result["rows"]] == [pseudonym("active")]
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/governance.py b/trialops/governance.py
+--- a/trialops/governance.py	2026-11-13 14:56:35
++++ b/trialops/governance.py	2026-12-14 12:02:28
+@@ -4,8 +4,9 @@
+ 
+ import copy
+ import math
+-from collections.abc import Mapping
++from collections.abc import Iterable, Mapping
+ from datetime import date, datetime, timedelta, timezone
++from typing import Any
+ 
+ _ACTIONS = {"submit", "approve", "reject", "execute", "expire"}
+ _PRIVACY_FIELDS = ["pseudonym", "country", "birth_year", "visits"]
+@@ -163,3 +164,27 @@
+         }
+     )
+     return result
++
++
++def execute_reuse_export(
++    request: dict[str, object],
++    subjects: Iterable[Mapping[str, Any]],
++    *,
++    actor: str,
++    secret: str,
++    now: datetime,
++) -> dict[str, object]:
++    """Export subjects only after governance authorizes the approved snapshot."""
++
++    def executor(approved: dict[str, Any]) -> dict[str, Any]:
++        # privacy also exposes this workflow, so avoid a module-load import cycle.
++        from .privacy import export_subjects
++
++        return export_subjects(
++            subjects,
++            purpose=approved["purpose"],
++            secret=secret,
++            on=now.astimezone(timezone.utc).date(),
++        )
++
++    return apply_reuse_action(request, "execute", actor, now, executor=executor)
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/privacy.py b/trialops/privacy.py
+--- a/trialops/privacy.py	2026-11-13 20:17:29
++++ b/trialops/privacy.py	2026-12-14 11:54:15
+@@ -8,6 +8,10 @@
+ import json
+ import re
+ 
++from .governance import execute_reuse_export
++
++__all__ = ["export_subjects", "execute_reuse_export"]
++
+ 
+ _ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+\Z")
+ 

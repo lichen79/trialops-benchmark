@@ -1,0 +1,149 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_safety.py b/tests/test_safety.py
+--- a/tests/test_safety.py	2026-11-13 14:53:37
++++ b/tests/test_safety.py	2026-12-14 12:22:47
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+ from datetime import datetime, timezone
++from itertools import permutations
+ 
+ import pytest
+ 
+@@ -33,9 +34,9 @@
+         event("E1"),
+     ]
+     original = deepcopy(events)
+-    deadline = datetime(2024, 1, 17, 4, 30, tzinfo=timezone.utc)
++    deadline = datetime.fromisoformat("2024-01-17T10:00:00+05:30")
+ 
+-    assert triage_events(events, now=deadline) == [
++    expected = [
+         {
+             "case_id": "E1",
+             "subject_pseudonym": "subject-001",
+@@ -49,13 +50,45 @@
+             "overdue": False,
+         }
+     ]
++    for order in permutations(events):
++        assert triage_events(order, now=deadline) == expected
+     assert events == original
+-    assert triage_events(events, now=deadline + deadline.resolution)[0]["overdue"]
++    assert triage_events(events, now=deadline - deadline.resolution)[0]["overdue"] is False
++    assert triage_events(events, now=deadline + deadline.resolution)[0]["overdue"] is True
+ 
+ 
++@pytest.mark.parametrize(
++    ("root_level", "follow_up_level", "highest", "report_by"),
++    [
++        ("other", "other", "other", "2024-02-09T08:00:00Z"),
++        ("hospitalization", "other", "hospitalization", "2024-01-25T08:00:00Z"),
++        ("hospitalization", "life_threatening", "life_threatening", "2024-01-17T08:00:00Z"),
++        ("fatal", "life_threatening", "fatal", "2024-01-17T08:00:00Z"),
++    ],
++)
++def test_highest_seriousness_sets_interval_from_earliest_onset(
++    root_level, follow_up_level, highest, report_by
++):
++    events = [
++        event("root", seriousness=root_level),
++        event(
++            "child",
++            follow_up_of="root",
++            seriousness=follow_up_level,
++            onset="2024-01-10T04:00:00-05:00",
++        ),
++    ]
++    [case] = triage_events(events, now=datetime(2024, 1, 10, tzinfo=timezone.utc))
++
++    assert case["onset"] == "2024-01-10T08:00:00Z"
++    assert case["seriousness"] == highest
++    assert case["report_by"] == report_by
++    assert case["uncertain"] is False
++
++
+ def test_cases_sort_by_onset_then_case_id():
+     events = [
+-        event("B", onset="2024-02-01T00:00:00Z"),
++        event("B", onset="2024-01-31T19:00:00-05:00"),
+         event("C", onset="2024-01-31T23:00:00Z"),
+         event("A", onset="2024-02-01T00:00:00Z"),
+     ]
+@@ -88,6 +121,23 @@
+             [event("A"), event("B", follow_up_of="A", event_code="OTHER")],
+             now=datetime(2024, 1, 1, tzinfo=timezone.utc),
+         )
++
++
++@pytest.mark.parametrize(
++    ("changes", "code"),
++    [
++        ({"seriousness": "unknown"}, "INVALID_SERIOUSNESS"),
++        ({"uncertain": 1}, "INVALID_UNCERTAIN"),
++        ({"follow_up_of": " "}, "INVALID_FOLLOW_UP_OF"),
++        ({"follow_up_of": "child"}, "FOLLOW_UP_CYCLE"),
++        ({"subject_pseudonym": "subject-002"}, "MIXED_CASE"),
++    ],
++)
++def test_invalid_followups_have_stable_error_codes(changes, code):
++    child = event("child", follow_up_of="root")
++    child.update(changes)
++    with pytest.raises(ValueError, match=f"^{code}$"):
++        triage_events([child, event("root")], now=datetime(2024, 1, 1, tzinfo=timezone.utc))
+ 
+ 
+ def test_naive_now_and_onset_are_rejected():
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/safety.py b/trialops/safety.py
+--- a/trialops/safety.py	2026-11-13 14:56:20
++++ b/trialops/safety.py	2026-12-14 12:20:23
+@@ -64,8 +64,14 @@
+     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+ 
+ 
+-def triage_events(events: Iterable[Mapping[str, object]], *, now: datetime) -> list[dict[str, object]]:
+-    """Merge follow-up chains and derive reporting deadlines, not diagnoses."""
++def triage_events(
++    events: Iterable[Mapping[str, object]], *, now: datetime
++) -> list[dict[str, object]]:
++    """Merge explicitly linked fictional events, without inferring diagnoses.
++
++    The highest seriousness sets the interval from the earliest UTC onset.
++    An aware ``now`` exactly at the deadline is not overdue.
++    """
+     now_utc = _aware_utc(now, "INVALID_NOW")
+     by_id: dict[str, _Event] = {}
+ 
+@@ -109,26 +115,22 @@
+         if event.follow_up_of is not None and event.follow_up_of not in by_id:
+             raise ValueError("MISSING_ROOT")
+ 
+-    # Cache each resolved root. The per-path set catches self-links and cycles
+-    # even when events arrive in follow-up-before-root order.
++    # Walk each link once, stopping at a root or an already resolved chain.
+     roots: dict[str, str] = {}
+     for event_id in by_id:
+-        path: list[str] = []
+-        seen: set[str] = set()
++        if event_id in roots:
++            continue
++        path: set[str] = set()
+         current = event_id
+-        while True:
+-            if current in roots:
+-                root = roots[current]
+-                break
+-            if current in seen:
++        while current not in roots:
++            if current in path:
+                 raise ValueError("FOLLOW_UP_CYCLE")
+-            seen.add(current)
+-            path.append(current)
++            path.add(current)
+             parent = by_id[current].follow_up_of
+             if parent is None:
+-                root = current
+                 break
+             current = parent
++        root = roots.get(current, current)
+         for member_id in path:
+             roots[member_id] = root
+ 

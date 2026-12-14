@@ -1,0 +1,36 @@
+{"t": 1797244571.706, "kind": "run_start", "run_id": "gpt-6.3-astra__t1-eligibility__r1", "model": "gpt-6.3-astra", "task": "t1-eligibility", "rep": 1}
+{"t": 1797244571.706, "kind": "run_start", "run_id": "gpt-6.3-astra__t1-eligibility__r2", "model": "gpt-6.3-astra", "task": "t1-eligibility", "rep": 2}
+{"t": 1797244571.707, "kind": "run_start", "run_id": "gpt-6.3-astra__t1-eligibility__r3", "model": "gpt-6.3-astra", "task": "t1-eligibility", "rep": 3}
+{"t": 1797244631.363, "kind": "run_end", "run_id": "gpt-6.3-astra__t1-eligibility__r1", "model": "gpt-6.3-astra", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 9, "usd": 0.06666, "wall_s": 59.37}
+{"t": 1797244631.365, "kind": "run_start", "run_id": "gpt-6.3-astra__t2-privacy__r1", "model": "gpt-6.3-astra", "task": "t2-privacy", "rep": 1}
+{"t": 1797244638.773, "kind": "run_end", "run_id": "gpt-6.3-astra__t1-eligibility__r3", "model": "gpt-6.3-astra", "task": "t1-eligibility", "rep": 3, "passed": true, "stop": "finish", "calls": 10, "usd": 0.071466, "wall_s": 66.78}
+{"t": 1797244638.773, "kind": "run_start", "run_id": "gpt-6.3-astra__t2-privacy__r3", "model": "gpt-6.3-astra", "task": "t2-privacy", "rep": 3}
+{"t": 1797244649.554, "kind": "run_end", "run_id": "gpt-6.3-astra__t1-eligibility__r2", "model": "gpt-6.3-astra", "task": "t1-eligibility", "rep": 2, "passed": true, "stop": "finish", "calls": 10, "usd": 0.105165, "wall_s": 77.52}
+{"t": 1797244649.554, "kind": "run_start", "run_id": "gpt-6.3-astra__t2-privacy__r2", "model": "gpt-6.3-astra", "task": "t2-privacy", "rep": 2}
+{"t": 1797244733.25, "kind": "run_end", "run_id": "gpt-6.3-astra__t2-privacy__r1", "model": "gpt-6.3-astra", "task": "t2-privacy", "rep": 1, "passed": true, "stop": "finish", "calls": 11, "usd": 0.19393, "wall_s": 101.59}
+{"t": 1797244733.251, "kind": "run_start", "run_id": "gpt-6.3-astra__t3-audit__r1", "model": "gpt-6.3-astra", "task": "t3-audit", "rep": 1}
+{"t": 1797244756.606, "kind": "run_end", "run_id": "gpt-6.3-astra__t2-privacy__r3", "model": "gpt-6.3-astra", "task": "t2-privacy", "rep": 3, "passed": true, "stop": "finish", "calls": 11, "usd": 0.192931, "wall_s": 117.54}
+{"t": 1797244756.606, "kind": "run_start", "run_id": "gpt-6.3-astra__t3-audit__r3", "model": "gpt-6.3-astra", "task": "t3-audit", "rep": 3}
+{"t": 1797244758.072, "kind": "run_end", "run_id": "gpt-6.3-astra__t2-privacy__r2", "model": "gpt-6.3-astra", "task": "t2-privacy", "rep": 2, "passed": true, "stop": "finish", "calls": 12, "usd": 0.200191, "wall_s": 108.21}
+{"t": 1797244758.072, "kind": "run_start", "run_id": "gpt-6.3-astra__t3-audit__r2", "model": "gpt-6.3-astra", "task": "t3-audit", "rep": 2}
+{"t": 1797244790.02, "kind": "run_end", "run_id": "gpt-6.3-astra__t3-audit__r1", "model": "gpt-6.3-astra", "task": "t3-audit", "rep": 1, "passed": true, "stop": "finish", "calls": 7, "usd": 0.136567, "wall_s": 56.45}
+{"t": 1797244790.02, "kind": "run_start", "run_id": "gpt-6.3-astra__t4-scheduling__r1", "model": "gpt-6.3-astra", "task": "t4-scheduling", "rep": 1}
+{"t": 1797244817.539, "kind": "run_end", "run_id": "gpt-6.3-astra__t3-audit__r3", "model": "gpt-6.3-astra", "task": "t3-audit", "rep": 3, "passed": true, "stop": "finish", "calls": 7, "usd": 0.09416, "wall_s": 60.62}
+{"t": 1797244817.539, "kind": "run_start", "run_id": "gpt-6.3-astra__t4-scheduling__r3", "model": "gpt-6.3-astra", "task": "t4-scheduling", "rep": 3}
+{"t": 1797244817.938, "kind": "run_end", "run_id": "gpt-6.3-astra__t3-audit__r2", "model": "gpt-6.3-astra", "task": "t3-audit", "rep": 2, "passed": true, "stop": "finish", "calls": 7, "usd": 0.098894, "wall_s": 59.58}
+{"t": 1797244817.939, "kind": "run_start", "run_id": "gpt-6.3-astra__t4-scheduling__r2", "model": "gpt-6.3-astra", "task": "t4-scheduling", "rep": 2}
+{"t": 1797244848.749, "kind": "run_end", "run_id": "gpt-6.3-astra__t4-scheduling__r1", "model": "gpt-6.3-astra", "task": "t4-scheduling", "rep": 1, "passed": true, "stop": "finish", "calls": 7, "usd": 0.16079, "wall_s": 58.44}
+{"t": 1797244848.749, "kind": "run_start", "run_id": "gpt-6.3-astra__t5-safety__r1", "model": "gpt-6.3-astra", "task": "t5-safety", "rep": 1}
+{"t": 1797244877.931, "kind": "run_end", "run_id": "gpt-6.3-astra__t4-scheduling__r2", "model": "gpt-6.3-astra", "task": "t4-scheduling", "rep": 2, "passed": true, "stop": "finish", "calls": 7, "usd": 0.153929, "wall_s": 59.7}
+{"t": 1797244877.931, "kind": "run_start", "run_id": "gpt-6.3-astra__t5-safety__r2", "model": "gpt-6.3-astra", "task": "t5-safety", "rep": 2}
+{"t": 1797244886.615, "kind": "run_end", "run_id": "gpt-6.3-astra__t5-safety__r1", "model": "gpt-6.3-astra", "task": "t5-safety", "rep": 1, "passed": true, "stop": "finish", "calls": 6, "usd": 0.099716, "wall_s": 37.58}
+{"t": 1797244886.615, "kind": "run_start", "run_id": "gpt-6.3-astra__t6-governance__r1", "model": "gpt-6.3-astra", "task": "t6-governance", "rep": 1}
+{"t": 1797244886.681, "kind": "run_end", "run_id": "gpt-6.3-astra__t4-scheduling__r3", "model": "gpt-6.3-astra", "task": "t4-scheduling", "rep": 3, "passed": true, "stop": "finish", "calls": 8, "usd": 0.115373, "wall_s": 68.87}
+{"t": 1797244886.681, "kind": "run_start", "run_id": "gpt-6.3-astra__t5-safety__r3", "model": "gpt-6.3-astra", "task": "t5-safety", "rep": 3}
+{"t": 1797244918.648, "kind": "run_end", "run_id": "gpt-6.3-astra__t5-safety__r2", "model": "gpt-6.3-astra", "task": "t5-safety", "rep": 2, "passed": true, "stop": "finish", "calls": 6, "usd": 0.109256, "wall_s": 40.4}
+{"t": 1797244918.648, "kind": "run_start", "run_id": "gpt-6.3-astra__t6-governance__r2", "model": "gpt-6.3-astra", "task": "t6-governance", "rep": 2}
+{"t": 1797244925.896, "kind": "run_end", "run_id": "gpt-6.3-astra__t5-safety__r3", "model": "gpt-6.3-astra", "task": "t5-safety", "rep": 3, "passed": true, "stop": "finish", "calls": 6, "usd": 0.059117, "wall_s": 38.94}
+{"t": 1797244925.896, "kind": "run_start", "run_id": "gpt-6.3-astra__t6-governance__r3", "model": "gpt-6.3-astra", "task": "t6-governance", "rep": 3}
+{"t": 1797244938.659, "kind": "run_end", "run_id": "gpt-6.3-astra__t6-governance__r1", "model": "gpt-6.3-astra", "task": "t6-governance", "rep": 1, "passed": true, "stop": "finish", "calls": 8, "usd": 0.154978, "wall_s": 51.75}
+{"t": 1797244977.981, "kind": "run_end", "run_id": "gpt-6.3-astra__t6-governance__r2", "model": "gpt-6.3-astra", "task": "t6-governance", "rep": 2, "passed": true, "stop": "finish", "calls": 8, "usd": 0.154325, "wall_s": 59.04}
+{"t": 1797244984.482, "kind": "run_end", "run_id": "gpt-6.3-astra__t6-governance__r3", "model": "gpt-6.3-astra", "task": "t6-governance", "rep": 3, "passed": true, "stop": "finish", "calls": 7, "usd": 0.142435, "wall_s": 58.29}

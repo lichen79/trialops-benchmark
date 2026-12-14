@@ -1,0 +1,32 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-14 11:35:42
+@@ -174,6 +174,28 @@
+     )["status"] == "expired"
+ 
+ 
++@pytest.mark.parametrize("field,code", [
++    ("metadata", "METADATA_REQUIRED"),
++    ("privacy_plan", "PSEUDONYMIZATION_REQUIRED"),
++])
++def test_execution_rechecks_required_fields_before_calling_executor(field, code):
++    approved = request("approved", approval_expires_on="2025-02-01", pseudonymized=True)
++    del approved[field]
++    snapshot = deepcopy(approved)
++    with pytest.raises(ValueError, match=f"^{code}$"):
++        apply_reuse_action(approved, "execute", "alice", NOW, pytest.fail)
++    assert approved == snapshot
++
++
++def test_repeated_execution_does_not_call_executor_again():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    executed = apply_reuse_action(approved, "execute", "alice", NOW, successful_executor)
++    snapshot = deepcopy(executed)
++    with pytest.raises(ValueError, match="^INVALID_STATE$"):
++        apply_reuse_action(executed, "execute", "alice", NOW, pytest.fail)
++    assert executed == snapshot
++
++
+ def test_invalid_states_and_naive_now_are_rejected():
+     with pytest.raises(ValueError, match="INVALID_STATE"):
+         apply_reuse_action(request("approved"), "submit", "alice", NOW)

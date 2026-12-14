@@ -19,7 +19,7 @@ uv venv /tmp/p117/venv --python 3.11
 uv pip install --python /tmp/p117/venv/bin/python httpx boto3 "pytest" "tzdata==2025.2"
 aws sts get-caller-identity --profile <your-aws-profile>                      # credentials valid?
 k3eval proxy --region us-west-2 --profile <your-aws-profile> --host 127.0.0.1 --port 8787 \
-  --model us.moonshotai.kimi-k3 &                                  # SigV4 proxy for Kimi/GLM/Ergo
+  --model us.moonshotai.kimi-k3 &                                  # SigV4 proxy for Kimi/GLM/Ergo/GPT-6.3 Astra
 
 # 1. preflight: reference mirrors must be green (see §3 for the full loop)
 cd reference/t4-scheduling && /tmp/p117/venv/bin/python -m pytest -q test_hidden_scheduling.py && cd ../..
@@ -45,8 +45,8 @@ python3 harness/dashboard.py --port 8788       # open http://127.0.0.1:8788
 |---|---|---|
 | Python 3.11 | `taskrepo/pyproject.toml` pins `>=3.11,<3.12`; the grading runtime is 3.11 with `tzdata==2025.2`. Any 3.11 works; `uv` is the fastest way to get one. | `uv python list \| grep 3.11` |
 | AWS credentials | An AWS CLI profile whose credentials may call Bedrock in **us-west-2**. This guide uses the placeholder `<your-aws-profile>`; substitute your own AWS CLI profile name everywhere. | `aws sts get-caller-identity --profile <your-aws-profile>` |
-| Bedrock model access | Enabled in us-west-2 for: `global.moonshotai.kimi-k3.1`, `us.zai.glm-5.3`, `us.anthropic.claude-opus-5-5`, `global.anthropic.claude-fable-5-2` (AWS Console → Bedrock → Model access). GLM 5.3 additionally has an enterprise eligibility gate and is cross-Region-only. For the Ergo and GLM 5.4 extensions, also enable `global.amazon.ergo-1.0` and `global.zai.glm-5.4` respectively; GLM 5.4 additionally requires enterprise eligibility. See [ERGO.md](ERGO.md) and [GLM54.md](GLM54.md). | Console |
-| `k3eval` SigV4 proxy | Kimi, GLM, and Ergo are served on Bedrock's OpenAI-compatible surface, which the harness reaches through a local signing proxy on `127.0.0.1:8787`. The Claudes use boto3 Converse directly and do not need the proxy (but start it anyway — the harness auto-detects the AWS profile from the proxy process). | `ps aux \| grep "k3eval proxy"` |
+| Bedrock model access | Enabled in us-west-2 for: `global.moonshotai.kimi-k3.1`, `us.zai.glm-5.3`, `us.anthropic.claude-opus-5-5`, `global.anthropic.claude-fable-5-2` (AWS Console → Bedrock → Model access). GLM 5.3 additionally has an enterprise eligibility gate and is cross-Region-only. For the Ergo and GLM 5.4 extensions, also enable `global.amazon.ergo-1.0` and `global.zai.glm-5.4` respectively; GLM 5.4 additionally requires enterprise eligibility. For the GPT-6.3 Astra extension, also enable `global.openai.gpt-6.3-astra` (cross-Region only; called through the OpenAI Responses API on the same proxy). See [ERGO.md](ERGO.md), [GLM54.md](GLM54.md) and [GPT63.md](GPT63.md). | Console |
+| `k3eval` SigV4 proxy | Kimi, GLM, and Ergo are served on Bedrock's OpenAI-compatible Chat Completions surface and GPT-6.3 Astra on its OpenAI Responses API (`/v1/responses`), both reached through a local signing proxy on `127.0.0.1:8787`. The Claudes use boto3 Converse directly and do not need the proxy (but start it anyway — the harness auto-detects the AWS profile from the proxy process). | `ps aux \| grep "k3eval proxy"` |
 | Money | ≈ $39 list price for the matrix + ≈ $6 smoke. The harness hard-stops new model calls at **$90** against a **$100** cap. | — |
 
 > **Note on the original environment:** the README references `/tmp/p116/venv`.
@@ -137,8 +137,9 @@ completed matrix. Do not use partial smoke data in the five-dimension analysis.
 
 ## 5. Historical full matrix (72 runs, ≈ $39 list price)
 
-For the current six-model, 108-run extension, use the [Ergo guide](ERGO.md) and
-[GLM 5.4 guide](GLM54.md). To reproduce the original four-model measurement:
+For the current ten-label, 180-run extension, use the [Ergo guide](ERGO.md),
+[GLM 5.4 guide](GLM54.md) and [GPT-6.3 Astra guide](GPT63.md). To reproduce the
+original four-model measurement:
 
 ```bash
 /tmp/p117/venv/bin/python harness/run_matrix.py \
@@ -202,7 +203,7 @@ wins, so the dashboard mirrors exactly what the runner planned.
 ```
 
 Writes `out/results.json` and `out/results.md` (and prints the table). The four
-historical models, Ergo, and GLM 5.4 are counted when present; unknown labels are ignored.
+historical models, Ergo, GLM 5.4, and GPT-6.3 Astra are counted when present; unknown labels are ignored.
 
 Expected headline numbers (original measurement, 2026-11-13):
 
@@ -228,7 +229,7 @@ Inside every output directory (`out/`, `out-smoke/`, any `P117_OUT`):
 | `spend.jsonl` | meter | One row per model call: normalized `usage`, `usd`, running `total_usd` |
 | `runs/<run_id>/transcript.json` | runner | Verbatim per-call content, tool calls, tool results, usage |
 | `runs/<run_id>/diff.patch` | runner | `diff -ruN` of the agent's repo vs the pristine starter |
-| `results.json`, `results.md` | summarizer | Aggregated tables for the four historical models, Ergo, and GLM 5.4 when present |
+| `results.json`, `results.md` | summarizer | Aggregated tables for the four historical models, Ergo, GLM 5.4, and GPT-6.3 Astra when present |
 
 A run passes only when **both** the hidden suite and the full suite exit 0, with
 at least one test passed and zero skips/xfails/xpasses. Any change outside
@@ -244,7 +245,7 @@ changes` in the grade tail). Stop reasons: `finish`, `max_calls` (30),
 | `No module named pytest` from `/tmp/p116/venv` | That venv is broken (lost its site-packages link). Create the fresh venv in §2 — do not repair it. |
 | Worker logs `credentials expired, stopping this worker` | SSO/STS credentials lapsed → `aws sso login --profile <your-aws-profile>`, then rerun the same command; completed runs are skipped. |
 | Repeated `503` on a `global.*` inference profile | Global CRIS capacity throttling (this hit Opus in the original run). Switch the model ID in `harness/run_matrix.py:MODELS` to the US profile (e.g. `us.anthropic.claude-opus-5-5`) **and** update the price in `harness/meter.py:PRICES` ($4.40/$22/$0.22 US CRIS vs $4/$20/$0.20 Global). Document the substitution as the README does. |
-| Kimi/GLM/Ergo lanes all fail fast with connection errors | Proxy not listening → restart `k3eval proxy …` (§2); check `lsof -iTCP:8787 -sTCP:LISTEN`. |
+| Kimi/GLM/Ergo/GPT-6.3 Astra lanes all fail fast with connection errors | Proxy not listening → restart `k3eval proxy …` (§2); check `lsof -iTCP:8787 -sTCP:LISTEN`. |
 | Grade tail says `unauthorized file changes: …` | By design: the agent left scratch/probe files outside `trialops/` or non-`test_*` files in `tests/`. The run legitimately failed. |
 | Grade tail shows `ImportError: cannot import name …` | The agent missed part of the multi-part prompt (e.g. `execute_reuse_export`). Also a legitimate failure — inspect `runs/<run_id>/diff.patch`. |
 | `error: tests timed out after 90s` in a transcript | Agent code likely loops forever; the run is graded as-is. |

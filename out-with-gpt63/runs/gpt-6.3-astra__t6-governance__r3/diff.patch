@@ -1,0 +1,91 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-14 11:42:31
+@@ -158,6 +158,59 @@
+     assert approved["history"] == []
+ 
+ 
++@pytest.mark.parametrize("status, action, actor", [
++    ("submitted", "approve", "bob"),
++    ("approved", "execute", "alice"),
++])
++@pytest.mark.parametrize("missing, code", [
++    ("metadata", "METADATA_REQUIRED"),
++    ("privacy_plan", "PSEUDONYMIZATION_REQUIRED"),
++])
++def test_missing_policy_inputs_fail_before_execution(status, action, actor, missing, code):
++    candidate = request(status, approval_expires_on="2025-02-01", pseudonymized=True)
++    del candidate[missing]
++    snapshot = deepcopy(candidate)
++    with pytest.raises(ValueError, match=f"^{code}$"):
++        apply_reuse_action(candidate, action, actor, NOW, pytest.fail)
++    assert candidate == snapshot
++
++
++def test_execution_rechecks_exact_privacy_plan():
++    approved = apply_reuse_action(request("submitted"), "approve", "bob", NOW)
++    approved["privacy_plan"]["fields"].append("extra")
++    with pytest.raises(ValueError, match="^PSEUDONYMIZATION_REQUIRED$"):
++        apply_reuse_action(approved, "execute", "alice", NOW, pytest.fail)
++
++
++def test_execution_copies_receipt_and_cannot_repeat():
++    approved = apply_reuse_action(request("submitted"), "approve", "bob", NOW)
++    receipt = {"rows": [1]}
++    calls = []
++
++    def executor(candidate):
++        calls.append(candidate)
++        return receipt
++
++    executed = apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    receipt["rows"].clear()
++    assert executed["execution_result"] == {"rows": [1]}
++    snapshot = deepcopy(executed)
++    with pytest.raises(ValueError, match="^INVALID_STATE$"):
++        apply_reuse_action(executed, "execute", "alice", NOW, executor)
++    assert calls == [approved]
++    assert executed == snapshot
++
++
++def test_history_uses_utc_across_local_date_boundary():
++    submitted = apply_reuse_action(request(), "submit", "alice", NOW)
++    later = datetime(2025, 1, 2, 1, tzinfo=timezone(timedelta(hours=10)))
++    approved = apply_reuse_action(submitted, "approve", "bob", later)
++    assert [event["at"] for event in approved["history"]] == [
++        "2025-01-01T12:00:00Z", "2025-01-01T15:00:00Z"
++    ]
++    assert approved["approval_expires_on"] == "2025-01-31"
++
++
+ def test_expire_is_strict_and_appends_history_for_any_actor():
+     approved = request("approved", approval_expires_on="2025-01-01")
+     with pytest.raises(ValueError, match="INVALID_STATE"):
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/governance.py b/trialops/governance.py
+--- a/trialops/governance.py	2026-11-13 14:56:35
++++ b/trialops/governance.py	2026-12-14 11:42:40
+@@ -4,7 +4,7 @@
+ 
+ import copy
+ import math
+-from collections.abc import Mapping
++from collections.abc import Callable, Mapping
+ from datetime import date, datetime, timedelta, timezone
+ 
+ _ACTIONS = {"submit", "approve", "reject", "execute", "expire"}
+@@ -90,9 +90,13 @@
+     action: str,
+     actor: str,
+     now: datetime,
+-    executor=None,
++    executor: Callable[[dict[str, object]], dict[str, object]] | None = None,
+ ) -> dict[str, object]:
+-    """Apply one action to a deep copy of a synthetic reuse request."""
++    """Return a new request without changing the input, even on failure.
++
++    Execution passes an isolated approved snapshot to the executor. Use the
++    returned request for subsequent actions, including repeat-execution checks.
++    """
+     if not isinstance(request, dict):
+         raise TypeError("request must be a dict")
+     result = copy.deepcopy(request)

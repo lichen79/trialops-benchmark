@@ -1,0 +1,2 @@
+{"t": 1797243893.801, "kind": "run_start", "run_id": "gpt-6.3-astra-max__t1-eligibility__r1", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 1}
+{"t": 1797244219.628, "kind": "run_end", "run_id": "gpt-6.3-astra-max__t1-eligibility__r1", "model": "gpt-6.3-astra-max", "task": "t1-eligibility", "rep": 1, "passed": true, "stop": "finish", "calls": 19, "usd": 0.795182, "wall_s": 325.49}

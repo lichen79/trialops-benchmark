@@ -1,72 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="chart-title chart-desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="951" viewBox="0 0 1200 951" role="img" aria-labelledby="chart-title chart-desc">
 <title id="chart-title">Comparaison des modèles en cinq dimensions</title>
-<desc id="chart-desc">Radar comparant 7 modèles mesurés sur l&#x27;exactitude, les exigences, l&#x27;intégration, l&#x27;efficacité et la discipline, sur 198 exécutions mesurées.</desc>
-<rect width="1200" height="760" fill="#ffffff"/>
+<desc id="chart-desc">Radar comparant 10 modèles mesurés sur l&#x27;exactitude, les exigences, l&#x27;intégration, l&#x27;efficacité et la discipline, sur 252 exécutions mesurées.</desc>
+<rect width="1200" height="951" fill="#ffffff"/>
 <style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC","Microsoft YaHei",sans-serif;fill:#17212b}.muted{fill:#52606d}.small{font-size:12px}.axis-label{font-size:14px;font-weight:650}.axis-cn{font-size:12px;fill:#52606d}.legend-name{font-size:14px;font-weight:650}.legend-score{font-size:12px;fill:#52606d}</style>
 <text x="42" y="48" font-size="24" font-weight="700">Comparaison des modèles en cinq dimensions</text>
-<text x="42" y="75" class="muted" font-size="14">198 exécutions · 7 modèles mesurés · scores normalisés de 0 à 100</text>
-<polygon points="415.00,365.00 457.80,396.09 441.45,446.41 388.55,446.41 372.20,396.09" fill="none" stroke="#c7d0d9" stroke-width="1"/>
-<text x="421" y="369.0" class="muted small">20</text>
-<polygon points="415.00,320.00 500.60,382.19 467.90,482.81 362.10,482.81 329.40,382.19" fill="none" stroke="#c7d0d9" stroke-width="1"/>
-<text x="421" y="324.0" class="muted small">40</text>
-<polygon points="415.00,275.00 543.39,368.28 494.35,519.22 335.65,519.22 286.61,368.28" fill="none" stroke="#c7d0d9" stroke-width="1"/>
-<text x="421" y="279.0" class="muted small">60</text>
-<polygon points="415.00,230.00 586.19,354.38 520.80,555.62 309.20,555.62 243.81,354.38" fill="none" stroke="#c7d0d9" stroke-width="1"/>
-<text x="421" y="234.0" class="muted small">80</text>
-<polygon points="415.00,185.00 628.99,340.47 547.25,592.03 282.75,592.03 201.01,340.47" fill="none" stroke="#8e9aa7" stroke-width="1"/>
-<text x="421" y="189.0" class="muted small">100</text>
-<line x1="415" y1="410" x2="415.00" y2="185.00" stroke="#c7d0d9"/>
-<text x="415.0" y="143.0" text-anchor="middle" class="axis-label">Exactitude du code</text>
-<line x1="415" y1="410" x2="628.99" y2="340.47" stroke="#c7d0d9"/>
-<text x="668.9" y="327.5" text-anchor="start" class="axis-label">Exigences</text>
-<line x1="415" y1="410" x2="547.25" y2="592.03" stroke="#c7d0d9"/>
-<text x="571.9" y="626.0" text-anchor="middle" class="axis-label">Intégration</text>
-<line x1="415" y1="410" x2="282.75" y2="592.03" stroke="#c7d0d9"/>
-<text x="258.1" y="626.0" text-anchor="end" class="axis-label">Efficacité d&#x27;appels</text>
-<line x1="415" y1="410" x2="201.01" y2="340.47" stroke="#c7d0d9"/>
-<text x="161.1" y="327.5" text-anchor="end" class="axis-label">Discipline de livraison</text>
-<polygon points="415.00,186.35 593.25,352.08 508.63,538.88 302.59,564.72 201.01,340.47" fill="#2ea043" fill-opacity="0.13" stroke="#2ea043" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="415.00" cy="186.35" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="593.25" cy="352.08" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="508.63" cy="538.88" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="302.59" cy="564.72" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="201.01" cy="340.47" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
-<polygon points="415.00,188.38 599.24,350.14 503.21,531.41 402.17,427.66 373.49,396.51" fill="#f85149" fill-opacity="0.13" stroke="#f85149" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="415.00" cy="188.38" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="599.24" cy="350.14" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="503.21" cy="531.41" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="402.17" cy="427.66" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="373.49" cy="396.51" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
-<polygon points="415.00,186.35 617.00,344.36 536.27,576.92 379.69,458.60 319.99,379.13" fill="#1cc7b8" fill-opacity="0.13" stroke="#1cc7b8" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="415.00" cy="186.35" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="617.00" cy="344.36" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="536.27" cy="576.92" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="379.69" cy="458.60" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="319.99" cy="379.13" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
-<polygon points="415.00,188.15 569.50,359.80 481.13,501.01 295.97,573.83 201.01,340.47" fill="#7ad9cf" fill-opacity="0.13" stroke="#7ad9cf" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="415.00" cy="188.15" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="569.50" cy="359.80" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="481.13" cy="501.01" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="295.97" cy="573.83" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="201.01" cy="340.47" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
-<polygon points="415.00,185.00 593.25,352.08 514.19,546.52 332.74,523.22 248.52,355.91" fill="#8250df" fill-opacity="0.13" stroke="#8250df" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="415.00" cy="185.00" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="593.25" cy="352.08" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="514.19" cy="546.52" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="332.74" cy="523.22" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="248.52" cy="355.91" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
-<polygon points="415.00,185.00 593.25,352.08 508.63,538.88 295.97,573.83 207.00,342.42" fill="#388bfd" fill-opacity="0.13" stroke="#388bfd" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="415.00" cy="185.00" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="593.25" cy="352.08" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="508.63" cy="538.88" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="295.97" cy="573.83" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="207.00" cy="342.42" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
-<polygon points="415.00,185.00 628.99,340.47 547.25,592.03 293.73,576.92 201.01,340.47" fill="#d29922" fill-opacity="0.13" stroke="#d29922" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="415.00" cy="185.00" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="628.99" cy="340.47" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="547.25" cy="592.03" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="293.73" cy="576.92" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
-<circle cx="201.01" cy="340.47" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
+<text x="42" y="75" class="muted" font-size="14">252 exécutions · 10 modèles mesurés · scores normalisés de 0 à 100</text>
+<polygon points="415.00,449.00 457.80,480.09 441.45,530.41 388.55,530.41 372.20,480.09" fill="none" stroke="#c7d0d9" stroke-width="1"/>
+<text x="421" y="453.0" class="muted small">20</text>
+<polygon points="415.00,404.00 500.60,466.19 467.90,566.81 362.10,566.81 329.40,466.19" fill="none" stroke="#c7d0d9" stroke-width="1"/>
+<text x="421" y="408.0" class="muted small">40</text>
+<polygon points="415.00,359.00 543.39,452.28 494.35,603.22 335.65,603.22 286.61,452.28" fill="none" stroke="#c7d0d9" stroke-width="1"/>
+<text x="421" y="363.0" class="muted small">60</text>
+<polygon points="415.00,314.00 586.19,438.38 520.80,639.62 309.20,639.62 243.81,438.38" fill="none" stroke="#c7d0d9" stroke-width="1"/>
+<text x="421" y="318.0" class="muted small">80</text>
+<polygon points="415.00,269.00 628.99,424.47 547.25,676.03 282.75,676.03 201.01,424.47" fill="none" stroke="#8e9aa7" stroke-width="1"/>
+<text x="421" y="273.0" class="muted small">100</text>
+<line x1="415" y1="494" x2="415.00" y2="269.00" stroke="#c7d0d9"/>
+<text x="415.0" y="227.0" text-anchor="middle" class="axis-label">Exactitude du code</text>
+<line x1="415" y1="494" x2="628.99" y2="424.47" stroke="#c7d0d9"/>
+<text x="668.9" y="411.5" text-anchor="start" class="axis-label">Exigences</text>
+<line x1="415" y1="494" x2="547.25" y2="676.03" stroke="#c7d0d9"/>
+<text x="571.9" y="710.0" text-anchor="middle" class="axis-label">Intégration</text>
+<line x1="415" y1="494" x2="282.75" y2="676.03" stroke="#c7d0d9"/>
+<text x="258.1" y="710.0" text-anchor="end" class="axis-label">Efficacité d&#x27;appels</text>
+<line x1="415" y1="494" x2="201.01" y2="424.47" stroke="#c7d0d9"/>
+<text x="161.1" y="411.5" text-anchor="end" class="axis-label">Discipline de livraison</text>
+<polygon points="415.00,270.35 593.25,436.08 508.63,622.88 302.59,648.72 201.01,424.47" fill="#2ea043" fill-opacity="0.13" stroke="#2ea043" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="270.35" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="593.25" cy="436.08" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="508.63" cy="622.88" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="302.59" cy="648.72" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="201.01" cy="424.47" r="4" fill="#2ea043" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,272.38 599.24,434.14 503.21,615.41 402.17,511.66 373.49,480.51" fill="#f85149" fill-opacity="0.13" stroke="#f85149" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="272.38" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="599.24" cy="434.14" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="503.21" cy="615.41" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="402.17" cy="511.66" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="373.49" cy="480.51" r="4" fill="#f85149" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,270.35 617.00,428.36 536.27,660.92 379.69,542.60 319.99,463.13" fill="#1cc7b8" fill-opacity="0.13" stroke="#1cc7b8" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="270.35" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="617.00" cy="428.36" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="536.27" cy="660.92" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="379.69" cy="542.60" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="319.99" cy="463.13" r="4" fill="#1cc7b8" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,272.15 569.50,443.80 481.13,585.01 295.97,657.83 201.01,424.47" fill="#7ad9cf" fill-opacity="0.13" stroke="#7ad9cf" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="272.15" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="569.50" cy="443.80" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="481.13" cy="585.01" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="295.97" cy="657.83" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="201.01" cy="424.47" r="4" fill="#7ad9cf" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,269.00 593.25,436.08 514.19,630.52 332.74,607.22 248.52,439.91" fill="#8250df" fill-opacity="0.13" stroke="#8250df" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="269.00" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="593.25" cy="436.08" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="514.19" cy="630.52" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="332.74" cy="607.22" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="248.52" cy="439.91" r="4" fill="#8250df" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,269.00 628.99,424.47 547.25,676.03 298.22,654.73 201.01,424.47" fill="#f09bcb" fill-opacity="0.13" stroke="#f09bcb" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="269.00" r="4" fill="#f09bcb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="628.99" cy="424.47" r="4" fill="#f09bcb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="547.25" cy="676.03" r="4" fill="#f09bcb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="298.22" cy="654.73" r="4" fill="#f09bcb" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="201.01" cy="424.47" r="4" fill="#f09bcb" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,269.00 628.99,424.47 547.25,676.03 299.28,653.28 201.01,424.47" fill="#d9479c" fill-opacity="0.13" stroke="#d9479c" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="269.00" r="4" fill="#d9479c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="628.99" cy="424.47" r="4" fill="#d9479c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="547.25" cy="676.03" r="4" fill="#d9479c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="299.28" cy="653.28" r="4" fill="#d9479c" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="201.01" cy="424.47" r="4" fill="#d9479c" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,269.00 628.99,424.47 547.25,676.03 322.42,621.42 201.01,424.47" fill="#9e1a60" fill-opacity="0.13" stroke="#9e1a60" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="269.00" r="4" fill="#9e1a60" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="628.99" cy="424.47" r="4" fill="#9e1a60" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="547.25" cy="676.03" r="4" fill="#9e1a60" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="322.42" cy="621.42" r="4" fill="#9e1a60" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="201.01" cy="424.47" r="4" fill="#9e1a60" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,269.00 593.25,436.08 508.63,622.88 295.97,657.83 207.00,426.42" fill="#388bfd" fill-opacity="0.13" stroke="#388bfd" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="269.00" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="593.25" cy="436.08" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="508.63" cy="622.88" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="295.97" cy="657.83" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="207.00" cy="426.42" r="4" fill="#388bfd" stroke="#ffffff" stroke-width="1.5"/>
+<polygon points="415.00,269.00 628.99,424.47 547.25,676.03 293.73,660.92 201.01,424.47" fill="#d29922" fill-opacity="0.13" stroke="#d29922" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="415.00" cy="269.00" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="628.99" cy="424.47" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="547.25" cy="676.03" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="293.73" cy="660.92" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="201.01" cy="424.47" r="4" fill="#d29922" stroke="#ffffff" stroke-width="1.5"/>
 <text x="770" y="140" font-size="15" font-weight="700">Scores (cinq dimensions)</text>
 <text x="770" y="162" class="muted small">exactitude / exigences / intégration / efficacité / discipline</text>
 <line x1="770" y1="185" x2="800" y2="185" stroke="#2ea043" stroke-width="4"/>
@@ -89,19 +107,32 @@
 <text x="812" y="414" class="legend-name">Amazon Ergo-1.0</text>
 <text x="770" y="437" class="legend-score">100.0 / 83.3 / 75.0 / 62.2 / 77.8</text>
 <text x="770" y="456" class="legend-score">16.0 appels médians · 14/18 finish</text>
-<line x1="770" y1="465" x2="800" y2="465" stroke="#388bfd" stroke-width="4"/>
-<text x="812" y="470" class="legend-name">Claude Opus 5.5</text>
-<text x="770" y="493" class="legend-score">100.0 / 83.3 / 70.8 / 90.0 / 97.2</text>
-<text x="770" y="512" class="legend-score">6.0 appels médians · 36/36 finish</text>
-<line x1="770" y1="521" x2="800" y2="521" stroke="#d29922" stroke-width="4"/>
-<text x="812" y="526" class="legend-name">Claude Fable 5.2</text>
-<text x="770" y="549" class="legend-score">100.0 / 100.0 / 100.0 / 91.7 / 100.0</text>
-<text x="770" y="568" class="legend-score">5.0 appels médians · 36/36 finish</text>
-<line x1="770" y1="585" x2="1150" y2="585" stroke="#d5dce4"/>
-<text x="770" y="613" font-size="13" font-weight="650">Normalisation de l&#x27;efficacité</text>
-<text x="770" y="637" class="muted small">50 % économie d&#x27;appels + 50 % de finish naturels</text>
-<text x="770" y="657" class="muted small">économie d&#x27;appels = (30 − appels médians) / 30</text>
-<text x="770" y="677" class="muted small">taux de finish naturels = exécutions finish / exécutions mesurées</text>
-<text x="42" y="704" class="muted small">L&#x27;exactitude exclut les suites jamais exécutées. L&#x27;intégration couvre t2/t3/t4/t6.</text>
-<text x="42" y="727" class="muted small">Sources : out/results.jsonl + out-live/results.jsonl + out-ergo/results.jsonl + out-glm54/results.jsonl + out-glm54-low/results.jsonl · généré par harness/radar_chart.py</text>
+<line x1="770" y1="465" x2="800" y2="465" stroke="#f09bcb" stroke-width="4"/>
+<text x="812" y="470" class="legend-name">GPT-6.3 Astra (low)</text>
+<text x="770" y="493" class="legend-score">100.0 / 100.0 / 100.0 / 88.3 / 100.0</text>
+<text x="770" y="512" class="legend-score">7.0 appels médians · 18/18 finish</text>
+<line x1="770" y1="521" x2="800" y2="521" stroke="#d9479c" stroke-width="4"/>
+<text x="812" y="526" class="legend-name">GPT-6.3 Astra (medium)</text>
+<text x="770" y="549" class="legend-score">100.0 / 100.0 / 100.0 / 87.5 / 100.0</text>
+<text x="770" y="568" class="legend-score">7.5 appels médians · 18/18 finish</text>
+<line x1="770" y1="577" x2="800" y2="577" stroke="#9e1a60" stroke-width="4"/>
+<text x="812" y="582" class="legend-name">GPT-6.3 Astra (max)</text>
+<text x="770" y="605" class="legend-score">100.0 / 100.0 / 100.0 / 70.0 / 100.0</text>
+<text x="770" y="624" class="legend-score">18.0 appels médians · 18/18 finish</text>
+<line x1="770" y1="633" x2="800" y2="633" stroke="#388bfd" stroke-width="4"/>
+<text x="812" y="638" class="legend-name">Claude Opus 5.5</text>
+<text x="770" y="661" class="legend-score">100.0 / 83.3 / 70.8 / 90.0 / 97.2</text>
+<text x="770" y="680" class="legend-score">6.0 appels médians · 36/36 finish</text>
+<line x1="770" y1="689" x2="800" y2="689" stroke="#d29922" stroke-width="4"/>
+<text x="812" y="694" class="legend-name">Claude Fable 5.2</text>
+<text x="770" y="717" class="legend-score">100.0 / 100.0 / 100.0 / 91.7 / 100.0</text>
+<text x="770" y="736" class="legend-score">5.0 appels médians · 36/36 finish</text>
+<line x1="770" y1="753" x2="1150" y2="753" stroke="#d5dce4"/>
+<text x="770" y="781" font-size="13" font-weight="650">Normalisation de l&#x27;efficacité</text>
+<text x="770" y="805" class="muted small">50 % économie d&#x27;appels + 50 % de finish naturels</text>
+<text x="770" y="825" class="muted small">économie d&#x27;appels = (30 − appels médians) / 30</text>
+<text x="770" y="845" class="muted small">taux de finish naturels = exécutions finish / exécutions mesurées</text>
+<text x="42" y="872" class="muted small">L&#x27;exactitude exclut les suites jamais exécutées. L&#x27;intégration couvre t2/t3/t4/t6.</text>
+<text x="42" y="895" class="muted small">Sources : out/results.jsonl + out-live/results.jsonl + out-ergo/results.jsonl + out-glm54/results.jsonl + out-glm54-low/results.jsonl + out-gpt63-low/results.jsonl</text>
+<text x="42" y="918" class="muted small">+ out-gpt63/results.jsonl + out-gpt63-max/results.jsonl · généré par harness/radar_chart.py</text>
 </svg>

@@ -1,0 +1,233 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_eligibility.py b/tests/test_eligibility.py
+--- a/tests/test_eligibility.py	2026-11-13 14:56:26
++++ b/tests/test_eligibility.py	2026-12-12 00:37:15
+@@ -37,7 +37,33 @@
+         "consent_version": "v2",
+     }
+ 
++    # A lab exactly at either inclusive boundary is fine; outside is flagged.
++    subject["labs"] = {"A": 0.5, "Z": 20.5}
++    assert evaluate_subject(subject, protocol, date(2024, 6, 15))["reasons"] == [
++        "LAB_A_LOW",
++        "LAB_Z_HIGH",
++    ]
+ 
++
++def test_exact_age_and_lab_boundaries_are_inclusive():
++    protocol = make_protocol()
++    protocol.update(min_age=24, max_age=25)
++    subject = make_subject()
++    subject.update(
++        consents=[{"version": "v2", "signed_on": "2024-01-01"}],
++        labs={"A": 1, "Z": 20},
++    )
++
++    assert evaluate_subject(subject, protocol, date(2024, 1, 1))["reasons"] == [
++        "AGE_BELOW_MIN"
++    ]
++    assert evaluate_subject(subject, protocol, date(2024, 6, 15))["reasons"] == []
++    assert evaluate_subject(subject, protocol, date(2025, 6, 15))["reasons"] == []
++    assert evaluate_subject(subject, protocol, date(2026, 6, 15))["reasons"] == [
++        "AGE_ABOVE_MAX"
++    ]
++
++
+ def test_reason_order_and_retired_wrong_consent_version():
+     protocol = make_protocol()
+     subject = make_subject()
+@@ -67,12 +93,11 @@
+ 
+ def test_leap_day_birthday_is_computed_on_the_evaluation_date():
+     protocol = make_protocol()
+-    protocol.update(min_age=24, max_age=24, labs={}, exclusions=[])
++    protocol.update(min_age=24, max_age=24)
+     subject = make_subject()
+     subject.update(
+         birth_date="2000-02-29",
+         consents=[{"version": "v2", "signed_on": "2024-01-01"}],
+-        labs={},
+     )
+ 
+     before_birthday = evaluate_subject(subject, protocol, date(2024, 2, 28))
+@@ -80,8 +105,55 @@
+ 
+     assert before_birthday["reasons"] == ["AGE_BELOW_MIN"]
+     assert on_birthday["eligible"] is True
++    assert on_birthday["consent_version"] == "v2"
+ 
+ 
++def test_retired_consent_is_missing_not_downgraded_to_valid_version():
++    protocol = make_protocol()
++    subject = make_subject()
++    subject["consents"] = [
++        {"version": "v2", "signed_on": "2023-12-31"},
++        {"version": "v1", "signed_on": "2023-01-01"},
++    ]
++
++    result = evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    assert result["consent_version"] == "v2"
++    assert result["reasons"] == ["CONSENT_MISSING"]
++
++
++def test_future_dated_consent_is_ignored():
++    protocol = make_protocol()
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2", "signed_on": "2025-01-01"}]
++
++    result = evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    assert result == {
++        "eligible": False,
++        "reasons": ["CONSENT_MISSING"],
++        "consent_version": None,
++    }
++
++
++def test_timestamps_and_non_date_strings_are_rejected():
++    protocol = make_protocol()
++    subject = make_subject()
++    subject["birth_date"] = "2024-06-15T00:00:00"
++    with pytest.raises(ValueError, match="subject.birth_date"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    subject = make_subject()
++    subject["consents"][0]["signed_on"] = "2024-06-15T00:00:00"
++    with pytest.raises(ValueError, match="subject.consents.signed_on"):
++        evaluate_subject(subject, protocol, date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["consent_valid_from"] = "2024-06-15T00:00:00"
++    with pytest.raises(ValueError, match="protocol.consent_valid_from"):
++        evaluate_subject(make_subject(), protocol, date(2024, 6, 15))
++
++
+ def test_latest_consent_across_versions_never_falls_back_to_older_valid_consent():
+     subject = make_subject()
+     subject["consents"] = [
+@@ -95,7 +167,13 @@
+     assert result["consent_version"] == "v1"
+     assert result["reasons"] == ["CONSENT_VERSION"]
+ 
++    # Same-day signing: the later record in the list wins deterministically.
++    subject["consents"].append({"version": "v1", "signed_on": "2024-02-01"})
++    assert evaluate_subject(subject, make_protocol(), date(2024, 6, 15))[
++        "consent_version"
++    ] == "v1"
+ 
++
+ def test_malformed_required_fields_raise_field_naming_value_errors():
+     subject = make_subject()
+     subject["birth_date"] = "not-a-date"
+@@ -109,3 +187,26 @@
+ 
+     with pytest.raises(ValueError, match="on"):
+         evaluate_subject(make_subject(), make_protocol(), "2024-06-15")
++
++    with pytest.raises(ValueError, match="subject"):
++        evaluate_subject({}, make_protocol(), date(2024, 6, 15))
++
++    protocol = make_protocol()
++    del protocol["min_age"]
++    with pytest.raises(ValueError, match="protocol.min_age"):
++        evaluate_subject(make_subject(), protocol, date(2024, 6, 15))
++
++    subject = make_subject()
++    subject["flags"] = "DO_NOT_ENROLL"
++    with pytest.raises(ValueError, match="subject.flags"):
++        evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
++
++    subject = make_subject()
++    subject["consents"] = [{"version": "v2", "signed_on": "not-a-date"}]
++    with pytest.raises(ValueError, match="subject.consents.signed_on"):
++        evaluate_subject(subject, make_protocol(), date(2024, 6, 15))
++
++    protocol = make_protocol()
++    protocol["labs"] = {"A": [3, 1]}
++    with pytest.raises(ValueError, match="protocol.labs.A"):
++        evaluate_subject(make_subject(), protocol, date(2024, 6, 15))
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_tmp_scratch.py b/tests/test_tmp_scratch.py
+--- a/tests/test_tmp_scratch.py	1970-01-01 01:00:00
++++ b/tests/test_tmp_scratch.py	2026-12-12 00:37:11
+@@ -0,0 +1,60 @@
++from datetime import date
++
++from trialops.eligibility import evaluate_subject
++
++protocol = {
++    "min_age": 18,
++    "max_age": 30,
++    "required_consent_version": "v2",
++    "consent_valid_from": "2024-01-01",
++    "labs": {"A": [1, 3]},
++    "exclusions": ["DO_NOT_ENROLL"],
++}
++
++
++def make_subject():
++    return {
++        "birth_date": "2000-06-15",
++        "consents": [{"version": "v2", "signed_on": "2024-06-15"}],
++        "labs": {"A": 2},
++        "flags": [],
++    }
++
++
++def test_oddballs():
++    s = make_subject()
++    s["labs"] = {"A": 2, "B": 1}  # extra subject lab ignored
++    r = evaluate_subject(s, protocol, date(2024, 6, 15))
++    print(r)
++    assert r["eligible"] is True
++
++    p = dict(protocol)
++    p["labs"] = {}
++    s = make_subject()
++    s["labs"] = {}
++    r = evaluate_subject(s, p, date(2024, 6, 15))
++    print(r)
++    assert r["eligible"] is True
++
++    # numeric float bounds vs int values
++    p = dict(protocol)
++    p["labs"] = {"A": [1.0, 3.0]}
++    s = make_subject()
++    s["labs"] = {"A": 1}
++    assert evaluate_subject(s, p, date(2024, 6, 15))["eligible"] is True
++
++    # exclusion name ordering follows protocol order
++    p = dict(protocol)
++    p["exclusions"] = ["ZETA", "ALPHA"]
++    s = make_subject()
++    s["flags"] = ["ALPHA", "ZETA", "UNKNOWN"]
++    r = evaluate_subject(s, p, date(2024, 6, 15))
++    print(r)
++    assert r["reasons"] == ["EXCLUSION_ZETA", "EXCLUSION_ALPHA"]
++
++    # duplicate flags fine
++    s = make_subject()
++    s["flags"] = ["DO_NOT_ENROLL", "DO_NOT_ENROLL"]
++    assert evaluate_subject(s, protocol, date(2024, 6, 15))["reasons"] == [
++        "EXCLUSION_DO_NOT_ENROLL"
++    ]
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/eligibility.py b/trialops/eligibility.py
+--- a/trialops/eligibility.py	2026-11-13 14:50:07
++++ b/trialops/eligibility.py	2026-12-12 00:36:58
+@@ -20,7 +20,7 @@
+ 
+ 
+ def _iso_date(value: Any, field: str) -> date:
+-    if not isinstance(value, str):
++    if not isinstance(value, str) or len(value) != 10:
+         raise ValueError(f"{field} must be an ISO date")
+     try:
+         return date.fromisoformat(value)
+@@ -136,6 +136,8 @@
+     selected: tuple[date, str] | None = None
+     for signed_on, version in parsed_consents:
+         if signed_on <= on and (selected is None or signed_on >= selected[0]):
++            # Later entries win ties on signing date, so selection is
++            # deterministic and never falls back to an older consent.
+             selected = (signed_on, version)
+ 
+     reasons: list[str] = []

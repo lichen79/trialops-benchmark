@@ -6,7 +6,9 @@ live route-price audit: 2026-11-13). Ergo prices were verified against
 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html
 on 2026-12-03. GLM 5.4 prices were verified against
 https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-zai-glm-5-4.html
-on 2026-12-04.
+on 2026-12-04. GPT-6.3 Astra prices were verified against
+https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-3-astra.html
+on 2026-12-14 (short-context rates, which apply up to 272K input tokens per request).
 `option` is the routing the harness actually uses (Global or US geo cross-region profile).
 """
 
@@ -42,6 +44,11 @@ PRICES: dict[str, Price] = {
     "glm-5.4-low": Price(1.40, 4.40, 0.26, 1.75, "Global CRIS"),
     # AWS Ergo-1.0 model card, verified 2026-12-03; cache write has a 30-minute TTL.
     "amazon-ergo": Price(1.00, 3.00, 0.03, 1.25, "Global CRIS"),
+    # AWS GPT-6.3 Astra model card, verified 2026-12-14; cache write has a 30-minute TTL. One model and
+    # route at three reasoning efforts (low, medium = Bedrock's default, max).
+    "gpt-6.3-astra-low": Price(8.00, 40.00, 0.40, 10.00, "Global CRIS"),
+    "gpt-6.3-astra": Price(8.00, 40.00, 0.40, 10.00, "Global CRIS"),
+    "gpt-6.3-astra-max": Price(8.00, 40.00, 0.40, 10.00, "Global CRIS"),
     "claude-opus-5.5": Price(4.40, 22.00, 0.22, 5.50, "US CRIS"),
     "claude-fable-5-2": Price(8.00, 40.00, 0.20, 10.00, "Global CRIS"),
 }

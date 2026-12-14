@@ -1,0 +1,20 @@
+11:36:11 start: meter $0.00 (hard stop $90.0)
+11:37:11 gpt-6.3-astra__t1-eligibility__r1: PASS stop=finish calls=9 fmt=0 api_err=0 $0.067 59s hidden 19/19 | meter $0.23
+11:37:18 gpt-6.3-astra__t1-eligibility__r3: PASS stop=finish calls=10 fmt=0 api_err=0 $0.071 67s hidden 19/19 | meter $0.25
+11:37:29 gpt-6.3-astra__t1-eligibility__r2: PASS stop=finish calls=10 fmt=0 api_err=0 $0.105 78s hidden 19/19 | meter $0.27
+11:38:53 gpt-6.3-astra__t2-privacy__r1: PASS stop=finish calls=11 fmt=0 api_err=0 $0.194 102s hidden 33/33 | meter $0.71
+11:39:16 gpt-6.3-astra__t2-privacy__r3: PASS stop=finish calls=11 fmt=0 api_err=0 $0.193 118s hidden 33/33 | meter $0.90
+11:39:18 gpt-6.3-astra__t2-privacy__r2: PASS stop=finish calls=12 fmt=0 api_err=0 $0.200 108s hidden 33/33 | meter $0.90
+11:39:50 gpt-6.3-astra__t3-audit__r1: PASS stop=finish calls=7 fmt=0 api_err=0 $0.137 56s hidden 57/57 | meter $1.05
+11:40:17 gpt-6.3-astra__t3-audit__r3: PASS stop=finish calls=7 fmt=0 api_err=0 $0.094 61s hidden 57/57 | meter $1.23
+11:40:17 gpt-6.3-astra__t3-audit__r2: PASS stop=finish calls=7 fmt=0 api_err=0 $0.099 60s hidden 57/57 | meter $1.23
+11:40:48 gpt-6.3-astra__t4-scheduling__r1: PASS stop=finish calls=7 fmt=0 api_err=0 $0.161 58s hidden 26/26 | meter $1.45
+11:41:17 gpt-6.3-astra__t4-scheduling__r2: PASS stop=finish calls=7 fmt=0 api_err=0 $0.154 60s hidden 26/26 | meter $1.66
+11:41:26 gpt-6.3-astra__t5-safety__r1: PASS stop=finish calls=6 fmt=0 api_err=0 $0.100 38s hidden 15/15 | meter $1.71
+11:41:26 gpt-6.3-astra__t4-scheduling__r3: PASS stop=finish calls=8 fmt=0 api_err=0 $0.115 69s hidden 26/26 | meter $1.71
+11:41:58 gpt-6.3-astra__t5-safety__r2: PASS stop=finish calls=6 fmt=0 api_err=0 $0.109 40s hidden 15/15 | meter $1.94
+11:42:05 gpt-6.3-astra__t5-safety__r3: PASS stop=finish calls=6 fmt=0 api_err=0 $0.059 39s hidden 15/15 | meter $1.96
+11:42:18 gpt-6.3-astra__t6-governance__r1: PASS stop=finish calls=8 fmt=0 api_err=0 $0.155 52s hidden 45/45 | meter $2.12
+11:42:57 gpt-6.3-astra__t6-governance__r2: PASS stop=finish calls=8 fmt=0 api_err=0 $0.154 59s hidden 45/45 | meter $2.30
+11:43:04 gpt-6.3-astra__t6-governance__r3: PASS stop=finish calls=7 fmt=0 api_err=0 $0.142 58s hidden 45/45 | meter $2.31
+11:43:04 done: meter $2.31

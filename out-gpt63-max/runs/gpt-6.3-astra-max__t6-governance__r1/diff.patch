@@ -1,0 +1,217 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-14 12:33:38
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+ from datetime import datetime, timedelta, timezone
++from unittest.mock import Mock
+ 
+ import pytest
+ 
+@@ -59,7 +60,8 @@
+         "at": "2025-01-01T12:00:00Z",
+     }
+ 
+-    approved = apply_reuse_action(submitted, "approve", "bob", NOW + timedelta(days=1))
++    approved_at = datetime(2025, 1, 3, 1, tzinfo=timezone(timedelta(hours=3)))
++    approved = apply_reuse_action(submitted, "approve", "bob", approved_at)
+     assert approved["approval_expires_on"] == "2025-02-01"
+     executed = apply_reuse_action(
+         approved, "execute", "alice", NOW + timedelta(days=2), executor
+@@ -68,6 +70,8 @@
+     assert executed["execution_result"] == {"rows": 3}
+     assert len(executor_calls) == 1
+     assert executor_calls[0]["status"] == "approved"
++    assert executor_calls[0]["history"] == approved["history"]
++    assert executed["metadata"] == approved["metadata"]
+     assert approved["status"] == "approved"
+     assert approved["metadata"]["quality_score"] == 0.95
+     assert "execution_result" not in approved
+@@ -78,7 +82,7 @@
+     ]
+     assert [entry["at"] for entry in executed["history"][-3:]] == [
+         "2025-01-01T12:00:00Z",
+-        "2025-01-02T12:00:00Z",
++        "2025-01-02T22:00:00Z",
+         "2025-01-03T12:00:00Z",
+     ]
+ 
+@@ -98,15 +102,10 @@
+         apply_reuse_action(candidate, action, actor, NOW, successful_executor)
+ 
+ 
+-def test_approval_enforces_separation_exact_privacy_plan_and_metadata():
++def test_approval_enforces_separation_and_metadata():
+     with pytest.raises(ValueError, match="SELF_REVIEW"):
+         apply_reuse_action(request("submitted", reviewer="alice"), "approve", "alice", NOW)
+ 
+-    wrong_plan = request("submitted")
+-    wrong_plan["privacy_plan"]["algorithm"] = "hmac-sha1"
+-    with pytest.raises(ValueError, match="PSEUDONYMIZATION_REQUIRED"):
+-        apply_reuse_action(wrong_plan, "approve", "bob", NOW)
+-
+     incomplete = request("submitted")
+     incomplete["metadata"]["complete"] = False
+     with pytest.raises(ValueError, match="METADATA_REQUIRED"):
+@@ -121,6 +120,69 @@
+         apply_reuse_action(request("submitted", purpose="  "), "approve", "bob", NOW)
+ 
+ 
++@pytest.mark.parametrize(
++    "changes",
++    [
++        {"algorithm": "hmac-sha1"},
++        {"fields": ["country", "pseudonym", "birth_year", "visits"]},
++        {"extra": True},
++    ],
++)
++def test_approval_requires_exact_privacy_plan(changes):
++    submitted = request("submitted")
++    submitted["privacy_plan"].update(changes)
++    with pytest.raises(ValueError, match="^PSEUDONYMIZATION_REQUIRED$"):
++        apply_reuse_action(submitted, "approve", "bob", NOW)
++
++
++@pytest.mark.parametrize(
++    ("status", "action", "actor"),
++    [("submitted", "approve", "bob"), ("approved", "execute", "alice")],
++)
++@pytest.mark.parametrize(
++    ("missing", "code"),
++    [
++        ("metadata", "METADATA_REQUIRED"),
++        ("purpose", "METADATA_REQUIRED"),
++        ("privacy_plan", "PSEUDONYMIZATION_REQUIRED"),
++    ],
++)
++def test_missing_policy_fields_fail_atomically(status, action, actor, missing, code):
++    candidate = request(status, approval_expires_on="2025-02-01", pseudonymized=True)
++    del candidate[missing]
++    snapshot = deepcopy(candidate)
++    executor = Mock()
++
++    with pytest.raises(ValueError, match=f"^{code}$"):
++        apply_reuse_action(candidate, action, actor, NOW, executor)
++
++    executor.assert_not_called()
++    assert candidate == snapshot
++
++
++@pytest.mark.parametrize(
++    ("changes", "code"),
++    [
++        ({"reviewer": "alice"}, "SELF_REVIEW"),
++        ({"retention_until": "2024-12-31"}, "RETENTION_EXPIRED"),
++        ({"approval_expires_on": "2024-12-31"}, "APPROVAL_EXPIRED"),
++        ({"purpose": "different purpose"}, "PSEUDONYMIZATION_REQUIRED"),
++        ({"privacy_plan": True}, "PSEUDONYMIZATION_REQUIRED"),
++    ],
++)
++def test_execution_rechecks_approved_request_before_calling_executor(changes, code):
++    approved = apply_reuse_action(request("submitted"), "approve", "bob", NOW)
++    approved.update(changes)
++    snapshot = deepcopy(approved)
++    executor = Mock()
++
++    with pytest.raises(ValueError, match=f"^{code}$"):
++        apply_reuse_action(approved, "execute", "alice", NOW, executor)
++
++    executor.assert_not_called()
++    assert approved == snapshot
++
++
+ def test_approval_and_execution_respect_retention_and_stale_approvals():
+     expired_retention = request("submitted", retention_until="2024-12-31")
+     with pytest.raises(ValueError, match="RETENTION_EXPIRED"):
+@@ -156,6 +218,31 @@
+     assert approved == snapshot
+     assert approved["status"] == "approved"
+     assert approved["history"] == []
++
++
++def test_execution_copies_receipt_and_cannot_be_repeated():
++    approved = request("approved", approval_expires_on="2025-01-01")
++    receipt = {"rows": [{"country": "NZ"}]}
++    executor = Mock(return_value=receipt)
++
++    executed = apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    receipt["rows"].clear()
++    assert executed["execution_result"] == {"rows": [{"country": "NZ"}]}
++    snapshot = deepcopy(executed)
++    with pytest.raises(ValueError, match="^INVALID_STATE$"):
++        apply_reuse_action(executed, "execute", "alice", NOW, executor)
++    executor.assert_called_once_with(approved)
++    assert executed == snapshot
++
++
++def test_non_dict_execution_result_is_an_atomic_failure():
++    approved = request("approved", approval_expires_on="2025-01-01")
++    snapshot = deepcopy(approved)
++    executor = Mock(return_value=None)
++    with pytest.raises(ValueError, match="^EXECUTION_FAILED$"):
++        apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    executor.assert_called_once_with(snapshot)
++    assert approved == snapshot
+ 
+ 
+ def test_expire_is_strict_and_appends_history_for_any_actor():
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/governance.py b/trialops/governance.py
+--- a/trialops/governance.py	2026-11-13 14:56:35
++++ b/trialops/governance.py	2026-12-14 12:33:05
+@@ -4,7 +4,7 @@
+ 
+ import copy
+ import math
+-from collections.abc import Mapping
++from collections.abc import Callable, Mapping
+ from datetime import date, datetime, timedelta, timezone
+ 
+ _ACTIONS = {"submit", "approve", "reject", "execute", "expire"}
+@@ -54,7 +54,13 @@
+ 
+ 
+ def _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:
++    if request.get("requester") == request.get("reviewer"):
++        raise ValueError("SELF_REVIEW")
++
+     purpose = request.get("purpose")
++    if not isinstance(purpose, str) or not purpose.strip():
++        raise ValueError("METADATA_REQUIRED")
++
+     expected_privacy_plan = {
+         "algorithm": "hmac-sha256",
+         "domain": purpose,
+@@ -69,8 +75,6 @@
+         or metadata.get("representative") is not True
+         or metadata.get("complete") is not True
+         or not _valid_quality_score(metadata.get("quality_score"))
+-        or not isinstance(purpose, str)
+-        or not purpose.strip()
+     ):
+         raise ValueError("METADATA_REQUIRED")
+ 
+@@ -90,9 +94,13 @@
+     action: str,
+     actor: str,
+     now: datetime,
+-    executor=None,
++    executor: Callable[[dict[str, object]], dict[str, object]] | None = None,
+ ) -> dict[str, object]:
+-    """Apply one action to a deep copy of a synthetic reuse request."""
++    """Return a new request with one successful action recorded in UTC.
++
++    Execution runs only after revalidation, on a separate approved snapshot.
++    Use the returned request for subsequent actions; the input stays unchanged.
++    """
+     if not isinstance(request, dict):
+         raise TypeError("request must be a dict")
+     result = copy.deepcopy(request)
+@@ -111,8 +119,6 @@
+     elif action == "approve":
+         _require_actor(actor, result.get("reviewer"), "REVIEWER_REQUIRED")
+         _require_state(result, "submitted")
+-        if result.get("requester") == result.get("reviewer"):
+-            raise ValueError("SELF_REVIEW")
+         _check_policy(result, now_utc)
+         result["approval_expires_on"] = (
+             now_utc.date() + timedelta(days=30)

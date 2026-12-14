@@ -1,0 +1,18 @@
+{
+ "generated_at": "2026-12-14T10:23:17Z",
+ "reps": 1,
+ "models": [
+  "gpt-6.3-astra"
+ ],
+ "tasks": [
+  "t1-eligibility"
+ ],
+ "runs": [
+  {
+   "run_id": "gpt-6.3-astra__t1-eligibility__r1",
+   "model": "gpt-6.3-astra",
+   "task": "t1-eligibility",
+   "rep": 1
+  }
+ ]
+}

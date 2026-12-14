@@ -1,0 +1,111 @@
+diff -ruN -x __pycache__ -x .pytest_cache a/tests/test_governance.py b/tests/test_governance.py
+--- a/tests/test_governance.py	2026-11-13 14:57:35
++++ b/tests/test_governance.py	2026-12-14 11:42:08
+@@ -1,5 +1,6 @@
+ from copy import deepcopy
+ from datetime import datetime, timedelta, timezone
++from unittest.mock import Mock
+ 
+ import pytest
+ 
+@@ -156,6 +157,78 @@
+     assert approved == snapshot
+     assert approved["status"] == "approved"
+     assert approved["history"] == []
++
++
++@pytest.mark.parametrize(
++    ("status", "action", "actor"),
++    [("submitted", "approve", "bob"), ("approved", "execute", "alice")],
++)
++@pytest.mark.parametrize(
++    ("defect", "code"),
++    [
++        ("missing_metadata", "METADATA_REQUIRED"),
++        ("boolean_only", "PSEUDONYMIZATION_REQUIRED"),
++        ("domain", "PSEUDONYMIZATION_REQUIRED"),
++        ("field_order", "PSEUDONYMIZATION_REQUIRED"),
++        ("extra_key", "PSEUDONYMIZATION_REQUIRED"),
++        ("retention", "RETENTION_EXPIRED"),
++    ],
++)
++def test_policy_failures_are_atomic(status, action, actor, defect, code):
++    candidate = request(status, approval_expires_on="2025-02-01")
++    plan = candidate["privacy_plan"]
++    if defect == "missing_metadata":
++        del candidate["metadata"]
++    elif defect == "boolean_only":
++        del candidate["privacy_plan"]
++        candidate["pseudonymized"] = True
++    elif defect == "domain":
++        plan["domain"] = "other purpose"
++    elif defect == "field_order":
++        plan["fields"].reverse()
++    elif defect == "extra_key":
++        plan["extra"] = True
++    else:
++        candidate["retention_until"] = "2024-12-31"
++
++    before = deepcopy(candidate)
++    executor = Mock()
++    with pytest.raises(ValueError, match=f"^{code}$"):
++        apply_reuse_action(candidate, action, actor, NOW, executor)
++    executor.assert_not_called()
++    assert candidate == before
++
++
++def test_execution_rechecks_separation_of_duties():
++    approved = request("approved", reviewer="alice", approval_expires_on="2025-02-01")
++    executor = Mock()
++    with pytest.raises(ValueError, match="^SELF_REVIEW$"):
++        apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    executor.assert_not_called()
++
++
++def test_execution_isolated_and_not_repeatable():
++    approved = request("approved", approval_expires_on="2025-02-01")
++    executor = Mock(return_value={"rows": [1]})
++    executed = apply_reuse_action(approved, "execute", "alice", NOW, executor)
++    executor.return_value["rows"].clear()
++    assert executed["execution_result"] == {"rows": [1]}
++    before = deepcopy(executed)
++    with pytest.raises(ValueError, match="^INVALID_STATE$"):
++        apply_reuse_action(executed, "execute", "alice", NOW, executor)
++    executor.assert_called_once_with(approved)
++    assert executed == before
++
++
++def test_history_and_approval_deadline_use_utc_across_midnight():
++    local = datetime(2025, 1, 2, 1, tzinfo=timezone(timedelta(hours=2)))
++    submitted = apply_reuse_action(request(), "submit", "alice", local)
++    approved = apply_reuse_action(submitted, "approve", "bob", local + timedelta(minutes=30))
++    assert approved["approval_expires_on"] == "2025-01-31"
++    assert [event["at"] for event in approved["history"]] == [
++        "2025-01-01T23:00:00Z",
++        "2025-01-01T23:30:00Z",
++    ]
+ 
+ 
+ def test_expire_is_strict_and_appends_history_for_any_actor():
+diff -ruN -x __pycache__ -x .pytest_cache a/trialops/governance.py b/trialops/governance.py
+--- a/trialops/governance.py	2026-11-13 14:56:35
++++ b/trialops/governance.py	2026-12-14 11:41:52
+@@ -54,6 +54,9 @@
+ 
+ 
+ def _check_policy(request: Mapping[str, object], now_utc: datetime) -> None:
++    if request.get("requester") == request.get("reviewer"):
++        raise ValueError("SELF_REVIEW")
++
+     purpose = request.get("purpose")
+     expected_privacy_plan = {
+         "algorithm": "hmac-sha256",
+@@ -111,8 +114,6 @@
+     elif action == "approve":
+         _require_actor(actor, result.get("reviewer"), "REVIEWER_REQUIRED")
+         _require_state(result, "submitted")
+-        if result.get("requester") == result.get("reviewer"):
+-            raise ValueError("SELF_REVIEW")
+         _check_policy(result, now_utc)
+         result["approval_expires_on"] = (
+             now_utc.date() + timedelta(days=30)

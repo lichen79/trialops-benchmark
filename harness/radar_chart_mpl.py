@@ -4,7 +4,9 @@
       python harness/radar_chart_mpl.py
     uv run --python 3.11 --with numpy --with matplotlib \
       python harness/radar_chart_mpl.py --extra out-ergo/results.jsonl \
-      --extra out-glm54/results.jsonl --extra out-glm54-low/results.jsonl
+      --extra out-glm54/results.jsonl --extra out-glm54-low/results.jsonl \
+      --extra out-gpt63-low/results.jsonl --extra out-gpt63/results.jsonl \
+      --extra out-gpt63-max/results.jsonl
 
 Scores are computed from out/results.jsonl, out-live/results.jsonl and optional
 --extra sessions by radar_chart.aggregate (never hardcoded). Produces
@@ -23,7 +25,7 @@ from matplotlib import font_manager
 from matplotlib.lines import Line2D
 
 from radar_chart import (DEMO, DIMENSIONS, MODELS, aggregate, localized_text,
-                         read_rows, source_names)
+                         read_rows, source_names, wrap_footer)
 
 GUIDE = {
     "en": {
@@ -64,13 +66,18 @@ COLORS = {
     "glm-5.4": "#1CC7B8",
     "glm-5.4-low": "#7AD9CF",
     "amazon-ergo": "#8250DF",
+    "gpt-6.3-astra-low": "#F09BCB",
+    "gpt-6.3-astra": "#D9479C",
+    "gpt-6.3-astra-max": "#9E1A60",
     "claude-opus-5.5": "#3977D5",
     "claude-fable-5-2": "#E39A16",
 }
 DRAW_ORDER = ["glm-5.3", "glm-5.4-low", "glm-5.4", "amazon-ergo", "kimi-k3.1-pro", "claude-opus-5.5",
-              "claude-fable-5-2"]
-LEGEND_ORDER = ["claude-fable-5-2", "claude-opus-5.5", "kimi-k3.1-pro", "amazon-ergo", "glm-5.4",
-                "glm-5.4-low", "glm-5.3"]
+              "gpt-6.3-astra-max", "gpt-6.3-astra-low", "gpt-6.3-astra", "claude-fable-5-2"]
+LEGEND_ORDER = ["claude-fable-5-2", "gpt-6.3-astra-low", "gpt-6.3-astra", "gpt-6.3-astra-max", "claude-opus-5.5",
+                "kimi-k3.1-pro", "amazon-ergo", "glm-5.4", "glm-5.4-low", "glm-5.3"]
+# The 16 × 10 in canvas holds seven legend entries; each further entry adds one 0.82-in row.
+ENTRY_IN = 0.82
 
 
 def configure_fonts(language: str) -> None:
@@ -107,8 +114,23 @@ def render(summary: dict[str, dict], language: str, output: Path,
     angles = np.linspace(0, 2 * np.pi, n, endpoint=False).tolist()
     angles += angles[:1]
 
-    fig = plt.figure(figsize=(16, 10), facecolor="white")
-    ax = fig.add_axes([0.08, 0.10, 0.53, 0.68], polar=True)
+    count = len(summary)
+    footer_sources = wrap_footer(t["footer2"].replace("harness/radar_chart.py", "harness/radar_chart_mpl.py"))
+    footer_extra_in = 0.23 * (len(footer_sources) - 1)
+    height_in = 10 + ENTRY_IN * max(0, count - 7) + footer_extra_in
+
+    def top(y: float) -> float:
+        """Map a fraction of the 10-in reference canvas, measured from its top, onto this canvas."""
+        return 1 - (1 - y) * 10 / height_in
+
+    def bottom(y: float) -> float:
+        """Map a fraction of the 10-in reference canvas, measured from its bottom, onto this canvas."""
+        return (y * 10 + footer_extra_in) / height_in
+
+    fig = plt.figure(figsize=(16, height_in), facecolor="white")
+    # The radar keeps its 6.8-in height and sits centred in the space the taller legend adds.
+    radar_bottom_in = 1.0 + footer_extra_in + (height_in - 10 - footer_extra_in) / 2
+    ax = fig.add_axes([0.08, radar_bottom_in / height_in, 0.53, 6.8 / height_in], polar=True)
     ax.set_theta_offset(np.pi / 2)
     ax.set_theta_direction(-1)
     ax.set_ylim(0, 110)
@@ -136,40 +158,40 @@ def render(summary: dict[str, dict], language: str, output: Path,
                 label=summary[key]["label"], zorder=4 if key == "claude-fable-5-2" else 3)
         ax.fill(angles, closed, color=color, alpha=0.055, zorder=2)
 
-    fig.text(0.055, 0.955, t["title"], fontsize=23, fontweight="bold", color="#172235", ha="left")
-    fig.text(0.055, 0.918, t["subtitle"], fontsize=12, color="#526176", ha="left")
+    fig.text(0.055, top(0.955), t["title"], fontsize=23, fontweight="bold", color="#172235", ha="left")
+    fig.text(0.055, top(0.918), t["subtitle"], fontsize=12, color="#526176", ha="left")
 
-    fig.text(0.665, 0.855, guide["breakdown"], fontsize=12, fontweight="bold", color="#253247")
-    fig.text(0.665, 0.825, guide["line1"], fontsize=9.5, color="#59677B")
-    fig.text(0.665, 0.802, guide["line2"], fontsize=9.5, color="#59677B")
+    fig.text(0.665, top(0.855), guide["breakdown"], fontsize=12, fontweight="bold", color="#253247")
+    fig.text(0.665, top(0.825), guide["line1"], fontsize=9.5, color="#59677B")
+    fig.text(0.665, top(0.802), guide["line2"], fontsize=9.5, color="#59677B")
 
-    y = 0.755
-    count = len(summary)
-    legend_step = 0.145 if count <= 4 else 0.115 if count == 5 else 0.093 if count == 6 else 0.082
+    y = top(0.755)
+    scale = 10 / height_in
+    legend_step = scale * (0.145 if count <= 4 else 0.115 if count == 5 else 0.093 if count == 6 else 0.082)
     for key in LEGEND_ORDER:
         if key not in summary:
             continue
         entry = summary[key]
         color = COLORS[key]
-        fig.add_artist(Line2D([0.665, 0.695], [y + 0.006, y + 0.006],
+        fig.add_artist(Line2D([0.665, 0.695], [y + 0.006 * scale, y + 0.006 * scale],
                               transform=fig.transFigure, color=color, linewidth=4,
                               solid_capstyle="round"))
         fig.text(0.708, y, entry["label"], fontsize=12, fontweight="bold", color="#202B3B")
         scoreline = "  /  ".join(f"{v:.1f}" for v in scores[key])
-        fig.text(0.665, y - 0.031, scoreline, fontsize=11, color="#33445B", family="DejaVu Sans Mono")
+        fig.text(0.665, y - 0.031 * scale, scoreline, fontsize=11, color="#33445B", family="DejaVu Sans Mono")
         detail = guide["detail"].format(calls=entry["median_calls"], finishes=entry["natural_finishes"],
                                         runs=entry["runs"])
-        fig.text(0.665, y - 0.057, detail, fontsize=10, color="#59677B")
+        fig.text(0.665, y - 0.057 * scale, detail, fontsize=10, color="#59677B")
         y -= legend_step
 
-    fig.text(0.665, 0.165, guide["read_title"], fontsize=11, fontweight="bold", color="#253247")
-    fig.text(0.665, 0.132, guide["read1"], fontsize=9.5, color="#59677B")
-    fig.text(0.665, 0.108, guide["read2"], fontsize=9.5, color="#59677B")
+    fig.text(0.665, bottom(0.165), guide["read_title"], fontsize=11, fontweight="bold", color="#253247")
+    fig.text(0.665, bottom(0.132), guide["read1"], fontsize=9.5, color="#59677B")
+    fig.text(0.665, bottom(0.108), guide["read2"], fontsize=9.5, color="#59677B")
 
-    fig.text(0.055, 0.052, t["footer1"], fontsize=9.5, color="#59677B")
-    fig.text(0.055, 0.029, guide["efficiency"], fontsize=9.5, color="#59677B")
-    fig.text(0.055, 0.006, t["footer2"].replace("harness/radar_chart.py", "harness/radar_chart_mpl.py"),
-             fontsize=9.5, color="#59677B")
+    fig.text(0.055, bottom(0.052), t["footer1"], fontsize=9.5, color="#59677B")
+    fig.text(0.055, bottom(0.029), guide["efficiency"], fontsize=9.5, color="#59677B")
+    for i, line in enumerate(footer_sources):
+        fig.text(0.055, bottom(0.006) - 0.23 * i / height_in, line, fontsize=9.5, color="#59677B")
 
     output.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output, dpi=220, bbox_inches="tight", facecolor="white")

@@ -1,4 +1,4 @@
-"""Run six synthetic trial-operations jobs across up to six models on Amazon Bedrock.
+"""Run six synthetic trial-operations jobs across the configured models on Amazon Bedrock.
 
     /tmp/p117/venv/bin/python harness/run_matrix.py --reps 3
 Results append to the selected P117_OUT directory (demo/out by default).
@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 DEMO = HERE.parent
 sys.path.insert(0, str(HERE))
 
-from agent import ConverseAdapter, OpenAIAdapter, grade, run_agent  # noqa: E402
+from agent import ConverseAdapter, OpenAIAdapter, ResponsesAdapter, grade, run_agent  # noqa: E402
 from meter import HARD_STOP_USD, Meter  # noqa: E402
 
 MODELS = {
@@ -37,6 +37,11 @@ MODELS = {
     # Ergo's Chat Completions API uses max_completion_tokens and supports explicit reasoning effort.
     "amazon-ergo": ("openai", "global.amazon.ergo-1.0",
                     {"token_parameter": "max_completion_tokens", "reasoning_effort": "medium"}),
+    # GPT-6.3 Astra takes function tools only on the Responses API (docs/GPT63.md). Medium is Bedrock's
+    # default effort and is pinned; low and max are separate configurations for the effort comparison.
+    "gpt-6.3-astra-low": ("responses", "global.openai.gpt-6.3-astra", {"reasoning_effort": "low"}),
+    "gpt-6.3-astra": ("responses", "global.openai.gpt-6.3-astra", {"reasoning_effort": "medium"}),
+    "gpt-6.3-astra-max": ("responses", "global.openai.gpt-6.3-astra", {"reasoning_effort": "max"}),
     "claude-opus-5.5": ("converse", "us.anthropic.claude-opus-5-5", {}),
     "claude-fable-5-2": ("converse", "global.anthropic.claude-fable-5-2", {}),
 }
@@ -76,6 +81,7 @@ def _event(kind: str, **fields) -> None:
 def worker(label: str, tasks: list[dict], reps: list[int], meter: Meter, log) -> None:
     kind, model_id, adapter_options = MODELS[label]
     adapter = (OpenAIAdapter(model_id, **adapter_options) if kind == "openai"
+               else ResponsesAdapter(model_id, **adapter_options) if kind == "responses"
                else ConverseAdapter(model_id, _proxy_profile()))
     have = done_runs()
     for rep in reps:

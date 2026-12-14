@@ -211,7 +211,7 @@ per-repetition status, in-flight calls, costs, and lifecycle events at
 `http://127.0.0.1:8788` (start it with
 `python3 harness/dashboard.py --out out-live --port 8788`).
 
-![Dashboard showing the recorded live + Ergo dataset combined with both GLM 5.4 sessions (seven columns)](assets/dashboard.png)
+![Dashboard showing the recorded live + Ergo + GLM 5.4 dataset combined with the three GPT-6.3 Astra sessions (ten columns)](assets/dashboard.png)
 
 ## 7. What the two measured matrices show
 
@@ -641,6 +641,17 @@ and defaults to `max`, which the harness pins explicitly. Its weight status is
 `unverified` rather than assumed open or proprietary while the GLM 5.4 license is
 pending. See [GLM54.md](GLM54.md) for routing, pricing, and measurement workflows.
 
+GPT-6.3 Astra (`global.openai.gpt-6.3-astra`) uses a third adapter,
+`ResponsesAdapter`, because Bedrock's Chat Completions surface refuses function
+tools for it. It sends the same six tools (identical names, descriptions and
+schemas) to the OpenAI Responses API through the same proxy, with
+`max_output_tokens=16384`, `store: false` and an explicit `reasoning.effort`
+(`gpt-6.3-astra` pins Bedrock's default, `medium`; `-low` and `-max` are separate
+labels). Usage comes from `input_tokens` (cache reads and writes are subsets),
+`output_tokens` and `output_tokens_details.reasoning_tokens`. As everywhere,
+only the visible history is replayed (text with its `phase`, function calls and
+their outputs); reasoning items are never sent back. See [GPT63.md](GPT63.md).
+
 Known asymmetry (kept deliberately, and disclosed): the Claude adapters set no
 cache points, so Claude costs are upper bounds; Kimi/GLM show 89–94% of input
 tokens as cache-read at ~1/10th price. Wire formats are translated, not
@@ -742,9 +753,10 @@ adding skips/xfails, or tuning collection.
 
 ### 9.3 Add a new model (checklist)
 
-1. `harness/run_matrix.py:MODELS` — label → (`openai` | `converse`, Bedrock
-   model ID, adapter options). OpenAI-compatible models go through the SigV4
-   proxy; Claude-class models through Converse. Use adapter options for
+1. `harness/run_matrix.py:MODELS` — label → (`openai` | `responses` |
+   `converse`, Bedrock model ID, adapter options). OpenAI-compatible models go
+   through the SigV4 proxy (Chat Completions, or the Responses API when Chat
+   Completions refuses tools); Claude-class models through Converse. Use adapter options for
    model-specific token parameters or reasoning effort.
 2. `harness/meter.py:PRICES` — the list price **of the route you will call**
    (Global vs US CRIS differ; see §6).
